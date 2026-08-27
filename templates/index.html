@@ -136,9 +136,11 @@
     <div class="weather-scroll" id="weatherScroll"></div>
   </div>
 
-  <div class="card">
-    <h3><span class="hicon" data-icon="document" data-size="15"></span> Data Sources for This Session</h3>
-    <div id="provenanceBody"></div>
+  <div class="card ds-link-card">
+    <h3><span class="hicon" data-icon="document" data-size="15"></span> Data Sources</h3>
+    <p class="ds-link-note">Every figure on this dashboard is traceable — which values come from live APIs, which
+      come from trained models, and which are simulated because the hardware doesn't exist in this prototype.
+      <a href="/data-sources">Open the Data Sources page →</a></p>
   </div>
 
 </div>
@@ -1156,24 +1158,7 @@ async function load() {
     });
   } catch (e) { console.error("Schedule chart failed to render:", e); }
 
-  const isLive = d.weather_source.startsWith("NASA POWER API");
-  const climateLive = d.climate_trend.source.startsWith("NASA POWER API");
-  const dataRows = d.data_provenance.n_rows || 0;
-  const dataSources = (d.data_provenance.sources || []).join("<br>");
-  document.getElementById("provenanceBody").innerHTML = `
-    <div class="prov-line"><b>Weather:</b> <span class="${isLive ? 'badge-live' : 'badge-sim'}">${isLive ? '● LIVE' : '● SIMULATED'}</span> — ${d.weather_source}
-      ${d.weather_request_url ? `<br><a href="${d.weather_request_url}" target="_blank">${d.weather_request_url}</a>` : ""}</div>
-    <div class="prov-line"><b>Climate trend:</b> <span class="${climateLive ? 'badge-live' : 'badge-sim'}">${climateLive ? '● LIVE' : '● UNAVAILABLE'}</span> — ${d.climate_trend.source}
-      ${climateLive ? `<br>This month's avg over past ${d.climate_trend.years_used} years: ${d.climate_trend.avg_temp_this_month_over_years}°C, ${d.climate_trend.avg_rainfall_this_month_over_years}mm` : ""}</div>
-    <div class="prov-line"><b>Soil sensor:</b> <span class="badge-sim">● SIMULATED</span> — ${d.sensor_source}</div>
-    <div class="prov-line"><b>LINE push notification:</b> <span class="${d.line_push.status === 'sent' ? 'badge-live' : d.line_push.status === 'failed' ? 'badge-fail' : 'badge-sim'}">● ${d.line_push.status.toUpperCase().replace('_',' ')}</span> — ${d.line_push.source}</div>
-    <div class="prov-line"><b>Yield growth forecast:</b> <span class="badge-live">● TRAINED MODEL</span> — ${d.yield_forecast.source}</div>
-    <div class="prov-line"><b>Satellite NDVI:</b> <span class="${d.ndvi.available ? 'badge-live' : 'badge-sim'}">${d.ndvi.available ? '● LIVE SATELLITE' : '● UNAVAILABLE'}</span> — ${d.ndvi.source}</div>
-    <div class="prov-line"><b>Pest/disease risk:</b> <span class="badge-live">● TRAINED MODEL</span> — ${d.pest_risk.source}</div>
-    <div class="prov-line"><b>Photo pest check:</b> <span class="badge-sim">● HEURISTIC</span> — real analysis of a real uploaded photo, but not a trained classifier (see the Photo Pest / Disease Check card above for details).</div>
-    <div class="prov-line"><b>Rewards &amp; savings:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — money-saved figure is a derived comparison against a naive baseline schedule (${d.incentive.method}); streak/points are tracked in this browser's local storage only, not a real account system.</div>
-    <div class="prov-line"><b>Training data for "${d.crop}":</b> ${dataRows} rows<br>${dataSources || 'unknown'}</div>
-  `;
+  // Provenance rendering moved to its own page -- see /data-sources.
 
   const ndvi = d.ndvi;
   const ndviArea = document.getElementById("ndviArea");

@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Smart Farm — Data Sources{% endblock %}
+
+{% block greeting_title %}Data Sources{% endblock %}
+{% block greeting_sub %}Exactly where every number on this site comes from{% endblock %}
+
+{% block header_extra %}
+  <div class="pill-select">
+    <span class="p-icon" data-icon="leaf" data-size="15"></span>
+    <select id="cropSelect">
+      {% for c in crops %}
+      <option value="{{ c }}">{{ c | capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="pill-select">
+    <span class="p-icon" data-icon="pin" data-size="15"></span>
+    <select id="locationSelect">
+      {% for key, loc in locations.items() %}
+      <option value="{{ key }}" {% if key == default_location %}selected{% endif %}>{{ loc.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="round-btn" id="refreshBtn" title="Re-check sources"><span data-icon="refresh" data-size="17"></span></button>
+{% endblock %}
+
+{% block content %}
+<div id="mainWrap">
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="broadcast" data-size="15"></span> Live Session Sources</h3>
+    <p class="ds-intro">
+      These are the sources actually feeding the dashboard right now, for the crop and province selected above.
+      A <span class="badge-live">● LIVE</span> badge means the value came from a real external API on this request;
+      <span class="badge-sim">● SIMULATED</span> means the app generated it, because the corresponding hardware or
+      data feed does not exist in this prototype. Nothing here is presented as real unless it is.
+    </p>
+    <div id="provenanceBody"><div class="ds-loading">Checking sources…</div></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="brain" data-size="15"></span> Trained Models</h3>
+    <div class="ds-static">
+      <div class="prov-line"><b>Crop suitability classifier</b> — RandomForestClassifier (150 trees), trained by
+        <code>train_model.py</code> on <code>crop_recommendation.csv</code>. Holdout accuracy is recomputed on every
+        training run and written to <code>crop_classifier_meta.json</code>; the Evidence page reads that file rather
+        than quoting a remembered number.</div>
+      <div class="prov-line"><b>Yield growth model</b> — RandomForestRegressor trained by
+        <code>generate_yield_pest_dataset.py</code>. Its training <i>labels</i> are generated from agronomic rules,
+        not measured field outcomes, so its R² shows how well it fits that formula — not how well it predicts a real
+        harvest.</div>
+      <div class="prov-line"><b>Pest / disease risk model</b> — RandomForestRegressor on weather features only
+        (temperature, humidity, rainfall). It takes no crop input, which is why the per-crop pest scores on the
+        Evidence page are identical across crops by design.</div>
+      <div class="prov-line"><b>Fertilizer target profiles</b> — per-crop mean N/P/K/pH from the training data,
+        written to <code>crop_targets.json</code>. The recommendation is target minus current reading.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="document" data-size="15"></span> Training Data Provenance</h3>
+    <p class="ds-intro">
+      Read live from <code>data_provenance.json</code> — the file written during the last training run, not a claim
+      typed into this page.
+    </p>
+    <div id="dataProvBody"><div class="ds-loading">Loading…</div></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="alertTriangle" data-size="15"></span> What Is Not Real</h3>
+    <div class="ds-static">
+      <div class="prov-line"><b>Soil sensor readings</b> — simulated. No physical ESP32 sensor was built for this
+        prototype; readings are drawn around each crop's target profile.</div>
+      <div class="prov-line"><b>Orders and service bookings</b> — demo only. No payment is processed, no supplier or
+        labor provider is contacted, and the provider directory is fictional sample data.</div>
+      <div class="prov-line"><b>Photo pest check</b> — real pixel analysis of a real uploaded image, but a
+        colour/texture heuristic, not a trained image classifier.</div>
+      <div class="prov-line"><b>Rewards, points and streaks</b> — stored in your browser's local storage only. There
+        is no account system behind them.</div>
+      <div class="prov-line"><b>Crop revenue and tax figures</b> — illustrative estimates using published reference
+        prices and rate bands. Revenue assumes mature, well-established trees. Not financial, legal or tax advice.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="flask" data-size="15"></span> Validation</h3>
+    <div class="ds-static">
+      <div class="prov-line">Decision logic is re-derived independently from raw inputs and compared against what the
+        app actually recommended, across every crop × province × sensor-draw combination. Results are written to
+        <code>validation_results.json</code> by <code>run_validation_simulation.py</code>.
+        <a href="/evidence">See the full evidence and validation page →</a></div>
+    </div>
+  </div>
+
+</div>
+
+<style>
+  .ds-intro { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0 0 14px; }
+  .ds-loading { font-size: 13px; color: var(--muted); padding: 6px 0; }
+  .ds-static .prov-line { line-height: 1.65; }
+  .ds-static code, .ds-intro code { background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let currentCrop = document.getElementById("cropSelect").value;
+let currentLocation = document.getElementById("locationSelect").value;
+
+async function load() {
+  try {
+    const res = await fetch(`/api/dashboard?crop=${encodeURIComponent(currentCrop)}&location=${encodeURIComponent(currentLocation)}`);
+    const d = await res.json();
+    if (d.error) throw new Error(d.error);
+    render(d);
+  } catch (e) {
+    console.error("Data sources failed to load:", e);
+    document.getElementById("provenanceBody").innerHTML =
+      `<div class="ds-loading">Couldn't reach the dashboard API to check live sources. ${e.message || ""}</div>`;
+  }
+}
+
+function render(d) {
+  const isLive = d.weather_source.startsWith("NASA POWER API");
+  const climateLive = d.climate_trend.source.startsWith("NASA POWER API");
+
+  document.getElementById("provenanceBody").innerHTML = `
+    <div class="prov-line"><b>Weather:</b> <span class="${isLive ? 'badge-live' : 'badge-sim'}">${isLive ? '● LIVE' : '● SIMULATED'}</span> — ${d.weather_source}
+      ${d.weather_request_url ? `<br><a href="${d.weather_request_url}" target="_blank">${d.weather_request_url}</a>` : ""}</div>
+    <div class="prov-line"><b>Climate trend:</b> <span class="${climateLive ? 'badge-live' : 'badge-sim'}">${climateLive ? '● LIVE' : '● UNAVAILABLE'}</span> — ${d.climate_trend.source}
+      ${climateLive ? `<br>This month's avg over past ${d.climate_trend.years_used} years: ${d.climate_trend.avg_temp_this_month_over_years}°C, ${d.climate_trend.avg_rainfall_this_month_over_years}mm` : ""}</div>
+    <div class="prov-line"><b>Soil sensor:</b> <span class="badge-sim">● SIMULATED</span> — ${d.sensor_source}</div>
+    <div class="prov-line"><b>LINE push notification:</b> <span class="${d.line_push.status === 'sent' ? 'badge-live' : d.line_push.status === 'failed' ? 'badge-fail' : 'badge-sim'}">● ${d.line_push.status.toUpperCase().replace('_',' ')}</span> — ${d.line_push.source}</div>
+    <div class="prov-line"><b>Yield growth forecast:</b> <span class="badge-live">● TRAINED MODEL</span> — ${d.yield_forecast.source}</div>
+    <div class="prov-line"><b>Satellite NDVI:</b> <span class="${d.ndvi.available ? 'badge-live' : 'badge-sim'}">${d.ndvi.available ? '● LIVE SATELLITE' : '● UNAVAILABLE'}</span> — ${d.ndvi.source}</div>
+    <div class="prov-line"><b>Pest/disease risk:</b> <span class="badge-live">● TRAINED MODEL</span> — ${d.pest_risk.source}</div>
+    <div class="prov-line"><b>Photo pest check:</b> <span class="badge-sim">● HEURISTIC</span> — real analysis of a real uploaded photo, but not a trained classifier.</div>
+    <div class="prov-line"><b>Rewards &amp; savings:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — money-saved figure is a derived comparison against a naive baseline schedule (${d.incentive.method}); streak/points are tracked in this browser's local storage only, not a real account system.</div>
+  `;
+
+  const dataRows = d.data_provenance.n_rows || 0;
+  const dataSources = (d.data_provenance.sources || []).join("<br>");
+  document.getElementById("dataProvBody").innerHTML = `
+    <div class="prov-line"><b>Training rows for "${d.crop}":</b> ${dataRows}<br>${dataSources || 'unknown'}</div>
+  `;
+}
+
+document.getElementById("refreshBtn").addEventListener("click", load);
+document.getElementById("cropSelect").addEventListener("change", (e) => { currentCrop = e.target.value; load(); });
+document.getElementById("locationSelect").addEventListener("change", (e) => { currentLocation = e.target.value; load(); });
+
+load();
+</script>
+{% endblock %}

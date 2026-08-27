@@ -776,6 +776,18 @@ def index():
                             default_location=DEFAULT_LOCATION, active="dashboard")
 
 
+@app.route("/data-sources")
+def data_sources_page():
+    """
+    One consolidated page for provenance. This used to be a card at the bottom
+    of the dashboard, where it competed with the actual decision output; the
+    honesty story is stronger as its own destination that a judge can be sent
+    straight to.
+    """
+    return render_template("data_sources.html", crops=CROPS, locations=THAILAND_LOCATIONS,
+                            default_location=DEFAULT_LOCATION, active="data_sources")
+
+
 @app.route("/order")
 def order_page():
     return render_template("order.html", crops=CROPS, products=PRODUCTS, active="order")
