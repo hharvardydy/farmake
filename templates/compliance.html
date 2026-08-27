@@ -110,14 +110,20 @@
   </div>
 
   <div class="card">
-    <h3><span class="hicon" data-icon="document" data-size="15"></span> Data Sources for This Plan</h3>
-    <div id="provenanceBody"></div>
+    <h3><span class="hicon" data-icon="document" data-size="15"></span> Data Sources</h3>
+    <p class="ds-link-note">The weather, satellite, planting-density, tax-band and crop-revenue sources behind this
+      plan — including which parts are live, which are published references, and which are illustrative — are
+      documented on one page.</p>
+    <div class="btn-row">
+      <a href="/data-sources" class="link-btn">Open the Data Sources page <span class="lb-arrow">→</span></a>
+    </div>
   </div>
 
 </div>
 {% endblock %}
 
 {% block extra_style %}
+  .ds-link-note { font-size: 13px; color: var(--muted); line-height: 1.65; margin: 0; }
   .density-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
   .stat-card { padding: 18px 20px; }
   .readiness-badge { display:inline-block; padding: 4px 12px; border-radius: 100px; font-size: 12.5px; font-weight: 700; margin-top: 6px; }
@@ -288,15 +294,7 @@ async function load() {
     </div>`;
   }).join("");
 
-  const isLive = d.weather_source.startsWith("NASA POWER API");
-  document.getElementById("provenanceBody").innerHTML = `
-    <div class="prov-line"><b>Weather:</b> <span class="${isLive ? 'badge-live' : 'badge-sim'}">${isLive ? '● LIVE' : '● SIMULATED'}</span> — ${d.weather_source}</div>
-    <div class="prov-line"><b>Satellite NDVI:</b> <span class="${ndvi.available ? 'badge-live' : 'badge-sim'}">${ndvi.available ? '● LIVE SATELLITE' : '● UNAVAILABLE'}</span> — ${ndvi.source}</div>
-    <div class="prov-line"><b>Soil sensor:</b> <span class="badge-sim">● SIMULATED</span> — ${d.sensor_source}</div>
-    <div class="prov-line"><b>Inspection readiness:</b> <span class="badge-sim">● HEURISTIC</span> — ${r.source}</div>
-    <div class="prov-line"><b>Planting density:</b> ${d.density_source}</div>
-    <div class="prov-line"><b>Crop revenue estimate:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — ${d.revenue.source}</div>
-    ${d.tax_comparison ? `<div class="prov-line"><b>Tax comparison:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — ${d.tax_comparison.source}</div>` : ""}`;
+  // Provenance rendering moved to its own page -- see /data-sources.
 
   renderTaxResults(d);
 }

@@ -67,6 +67,27 @@
   </div>
 
   <div class="card">
+    <h3><span class="hicon" data-icon="city" data-size="15"></span> Urban Plot Compliance Sources</h3>
+    <p class="ds-intro">
+      Behind the tax and planting figures on the Compliance page. Pick a compliance crop to see the revenue basis
+      for that crop — the density and tax-band references are the same regardless of crop.
+    </p>
+    <div class="ds-inline-control">
+      <label for="urbanCropSelect">Compliance crop</label>
+      <div class="pill-select">
+        <span class="p-icon" data-icon="leaf" data-size="15"></span>
+        <select id="urbanCropSelect">
+          {% for c in urban_crops %}
+          <option value="{{ c }}">{{ c | capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div id="complianceProvBody"><div class="ds-loading">Loading…</div></div>
+    <div class="prov-line"><b>Tax rate bands:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — {{ land_tax_source }}</div>
+  </div>
+
+  <div class="card">
     <h3><span class="hicon" data-icon="alertTriangle" data-size="15"></span> What Is Not Real</h3>
     <div class="ds-static">
       <div class="prov-line"><b>Soil sensor readings</b> — simulated. No physical ESP32 sensor was built for this
@@ -87,8 +108,10 @@
     <div class="ds-static">
       <div class="prov-line">Decision logic is re-derived independently from raw inputs and compared against what the
         app actually recommended, across every crop × province × sensor-draw combination. Results are written to
-        <code>validation_results.json</code> by <code>run_validation_simulation.py</code>.
-        <a href="/evidence">See the full evidence and validation page →</a></div>
+        <code>validation_results.json</code> by <code>run_validation_simulation.py</code>.</div>
+      <div class="btn-row">
+        <a href="/evidence" class="link-btn">See the full evidence and validation page <span class="lb-arrow">→</span></a>
+      </div>
     </div>
   </div>
 
@@ -98,7 +121,12 @@
   .ds-intro { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0 0 14px; }
   .ds-loading { font-size: 13px; color: var(--muted); padding: 6px 0; }
   .ds-static .prov-line { line-height: 1.65; }
-  .ds-static code, .ds-intro code { background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .ds-static code, .ds-intro code, .prov-line code { background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  /* Own row above the source list so the control never sits on top of the text
+     that follows it, and wraps cleanly on narrow screens. */
+  .ds-inline-control { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+  .ds-inline-control label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  #complianceProvBody { margin-bottom: 10px; }
 </style>
 {% endblock %}
 
@@ -106,6 +134,7 @@
 <script>
 let currentCrop = document.getElementById("cropSelect").value;
 let currentLocation = document.getElementById("locationSelect").value;
+let currentUrbanCrop = document.getElementById("urbanCropSelect").value;
 
 async function load() {
   try {
@@ -145,10 +174,35 @@ function render(d) {
   `;
 }
 
-document.getElementById("refreshBtn").addEventListener("click", load);
+async function loadCompliance() {
+  const body = document.getElementById("complianceProvBody");
+  try {
+    const res = await fetch(`/api/compliance-plan?crop=${encodeURIComponent(currentUrbanCrop)}&location=${encodeURIComponent(currentLocation)}`);
+    const d = await res.json();
+    if (d.error) throw new Error(d.error);
+    const ndviOk = d.ndvi && d.ndvi.available;
+    body.innerHTML = `
+      <div class="prov-line"><b>Planting density:</b> ${d.density_source}</div>
+      <div class="prov-line"><b>Crop revenue estimate:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — ${d.revenue.source}</div>
+      <div class="prov-line"><b>Inspection readiness:</b> <span class="badge-sim">● HEURISTIC</span> — ${d.readiness.source}</div>
+      <div class="prov-line"><b>Satellite NDVI (this plot):</b> <span class="${ndviOk ? 'badge-live' : 'badge-sim'}">${ndviOk ? '● LIVE SATELLITE' : '● UNAVAILABLE'}</span> — ${d.ndvi.source}</div>
+    `;
+  } catch (e) {
+    console.error("Compliance sources failed to load:", e);
+    body.innerHTML = `<div class="ds-loading">Couldn't reach the compliance API to check those sources. ${e.message || ""}</div>`;
+  }
+}
+
+document.getElementById("refreshBtn").addEventListener("click", () => { load(); loadCompliance(); });
 document.getElementById("cropSelect").addEventListener("change", (e) => { currentCrop = e.target.value; load(); });
-document.getElementById("locationSelect").addEventListener("change", (e) => { currentLocation = e.target.value; load(); });
+document.getElementById("locationSelect").addEventListener("change", (e) => {
+  currentLocation = e.target.value;
+  load();
+  loadCompliance();  // NDVI + readiness are location-dependent too
+});
+document.getElementById("urbanCropSelect").addEventListener("change", (e) => { currentUrbanCrop = e.target.value; loadCompliance(); });
 
 load();
+loadCompliance();
 </script>
 {% endblock %}

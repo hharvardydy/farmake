@@ -137,6 +137,25 @@
     border: none; background: var(--card); color: var(--accent-dark); font-weight: 700; font-size: 12.5px;
     padding: 10px 15px; border-radius: 100px; cursor: pointer; box-shadow: var(--shadow-card); white-space: nowrap;
   }
+  /* Solid call-to-action button. Used as an <a> for cross-page navigation, so it
+     needs the anchor resets (text-decoration/color) that .text-btn doesn't. */
+  .link-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: none; background: var(--accent-dark); color: #fff;
+    font-weight: 700; font-size: 12.5px; line-height: 1;
+    padding: 11px 18px; border-radius: 100px; cursor: pointer;
+    text-decoration: none; white-space: nowrap; box-shadow: var(--shadow-card);
+    transition: transform .12s ease, filter .12s ease;
+  }
+  .link-btn:hover { filter: brightness(1.08); text-decoration: none; }
+  .link-btn:active { transform: scale(0.97); }
+  .link-btn .lb-arrow { font-size: 14px; line-height: 1; }
+  /* Sits under a paragraph without colliding with it, and wraps instead of
+     overflowing the card on narrow screens. */
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  @media (max-width: 480px) {
+    .link-btn { width: 100%; justify-content: center; }
+  }
 
   .content { flex: 1; padding: 14px 30px 32px; min-width: 0; }
 

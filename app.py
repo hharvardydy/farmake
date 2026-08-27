@@ -785,7 +785,8 @@ def data_sources_page():
     straight to.
     """
     return render_template("data_sources.html", crops=CROPS, locations=THAILAND_LOCATIONS,
-                            default_location=DEFAULT_LOCATION, active="data_sources")
+                            default_location=DEFAULT_LOCATION, urban_crops=URBAN_CROPS,
+                            land_tax_source=LAND_TAX_BANDS_SOURCE, active="data_sources")
 
 
 @app.route("/order")
