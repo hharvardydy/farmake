@@ -15,6 +15,7 @@ import re
 import traceback
 
 from flask import Flask, render_template, request, jsonify
+from werkzeug.exceptions import HTTPException
 import joblib
 
 from concurrent.futures import ThreadPoolExecutor
@@ -43,6 +44,12 @@ app = Flask(__name__)
 # ---------------------------------------------------------------------------
 @app.errorhandler(Exception)
 def handle_unexpected_error(e):
+    # Let normal HTTP errors through untouched. Without this, Flask's own 404
+    # (a NotFound exception) fell into this handler and came back as a 500 --
+    # so every mistyped URL, and every crawler probing /robots.txt, saw
+    # "server error" instead of "not found".
+    if isinstance(e, HTTPException):
+        return e
     traceback.print_exc()
     if request.path.startswith("/api/"):
         return jsonify(ok=False, error=f"Something went wrong handling that request ({type(e).__name__}). "
