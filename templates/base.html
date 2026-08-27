@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}Smart Farm{% endblock %}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="{{ url_for('static', filename='icons.js') }}"></script>
+{% block extra_head %}{% endblock %}
+<style>
+  :root {
+    --bg-page: #eef7ef;
+    --shell-bg: #ffffff;
+    --sidebar-start: #6fac77;
+    --sidebar-end: #3d7a48;
+    --card: #ffffff;
+    --text: #17281a;
+    --muted: #7c9382;
+    --accent: #4c8c5c;
+    --accent-dark: #356b41;
+    --accent-soft: #e7f3e9;
+    --green: #34c759; --green-dark: #1f9a4c;
+    --orange: #ff9500; --orange-dark: #a15c00;
+    --red: #ff3b30; --red-dark: #c22a20;
+    --blue: #2f8fd0;
+    --border: rgba(20,60,20,0.08);
+    --radius-lg: 28px; --radius: 22px; --radius-sm: 16px; --radius-xs: 12px;
+    --shadow-card: 0 1px 2px rgba(16,50,20,0.04), 0 8px 20px rgba(16,50,20,0.06);
+  }
+  * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif;
+    background: radial-gradient(circle at 15% 0%, #e0f2e2 0%, var(--bg-page) 42%);
+    color: var(--text);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ---------------- app shell (sidebar + main) ---------------- */
+  /* fills the whole viewport edge-to-edge (no floating centered card); the
+     sidebar is sticky so it stays put while the page content scrolls */
+  .app-shell {
+    width: 100%; min-height: 100vh;
+    background: var(--shell-bg);
+    display: flex; align-items: stretch;
+  }
+  .sidebar {
+    width: 84px; flex-shrink: 0; background: linear-gradient(195deg, var(--sidebar-start), var(--sidebar-end));
+    display: flex; flex-direction: column; align-items: center; padding: 22px 0 18px; gap: 6px;
+    position: sticky; top: 0; align-self: flex-start; height: 100vh; z-index: 30;
+  }
+  .sidebar .avatar {
+    width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,0.95);
+    display: flex; align-items: center; justify-content: center; color: var(--accent-dark); margin-bottom: 24px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  }
+  .side-link {
+    width: 50px; height: 50px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,0.78); text-decoration: none; margin-bottom: 4px;
+    transition: background .15s ease, color .15s ease;
+  }
+  .side-link.active { background: #ffffff; color: var(--accent-dark); box-shadow: 0 6px 14px rgba(0,0,0,0.12); }
+  .side-link:not(.active):hover { background: rgba(255,255,255,0.16); color: #fff; }
+  .side-spacer { flex: 1; }
+  .side-label { display: none; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+  .app-header {
+    padding: 26px 30px 6px; display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap;
+  }
+  .app-header .greeting h1 { font-size: 23px; font-weight: 800; margin: 0 0 3px; letter-spacing: -0.02em; }
+  .app-header .greeting .sub { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .header-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .pill-select {
+    display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 100px;
+    padding: 10px 16px; box-shadow: var(--shadow-card); min-width: 0; max-width: 100%;
+  }
+  .pill-select .p-icon { flex-shrink: 0; }
+  .pill-select select {
+    border: none; background: transparent; font-size: 13.5px; font-weight: 700; color: var(--text);
+    -webkit-appearance: none; appearance: none; cursor: pointer; padding: 2px 20px 2px 0;
+    max-width: min(220px, 38vw); min-width: 0; text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c9391' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-repeat: no-repeat; background-position: right center; background-size: 14px;
+  }
+
+  /* ---- native <select> dropdown: make the open (option-list) state match the
+     closed pill as closely as a browser allows -- same font, white surface,
+     dark text, accent highlight for the hovered/selected row. Full popup
+     re-styling isn't possible cross-browser, but this keeps colors/typeface
+     consistent instead of falling back to the OS default (which can look like
+     a jarring, differently-themed system menu). ---- */
+  select { color-scheme: light; }
+  select, option {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  option {
+    background: #ffffff; color: var(--text); font-size: 14px; font-weight: 600; padding: 8px 10px;
+  }
+  option:checked, option:hover { background: var(--accent-soft); color: var(--accent-dark); }
+
+  /* ---- custom dropdown (see enhanceSelect() in icons.js) -- a floating
+     rounded card instead of the browser's native option-list popup ---- */
+  .cs-wrap { position: relative; }
+  .cs-trigger {
+    display: flex; align-items: center; gap: 6px; border: none; background: transparent; cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 700; color: var(--text); padding: 2px 2px 2px 0; min-width: 0;
+  }
+  .cs-trigger-label { max-width: min(220px, 38vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cs-trigger .cs-chevron { display: flex; color: var(--muted); transition: transform .15s ease; flex-shrink: 0; }
+  .cs-trigger.open .cs-chevron { transform: rotate(180deg); }
+  .cs-panel {
+    position: absolute; top: calc(100% + 10px); left: 0; min-width: 180px; max-width: min(320px, 92vw);
+    max-height: 320px; overflow-y: auto; background: #fff; border-radius: var(--radius-sm);
+    box-shadow: 0 16px 40px rgba(15,60,56,0.2), 0 2px 10px rgba(15,60,56,0.08);
+    padding: 6px; z-index: 70; display: none; -webkit-overflow-scrolling: touch;
+  }
+  .cs-panel.open { display: block; animation: csFadeIn .12s ease; }
+  @keyframes csFadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+  .cs-option {
+    padding: 10px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--text);
+    cursor: pointer; line-height: 1.35;
+  }
+  .cs-option:hover { background: var(--accent-soft); }
+  .cs-option.selected { background: var(--accent-soft); color: var(--accent-dark); font-weight: 700; }
+  .round-btn {
+    border: none; background: var(--card); color: var(--accent-dark); font-size: 17px;
+    width: 40px; height: 40px; border-radius: 50%; cursor: pointer; flex-shrink: 0;
+    box-shadow: var(--shadow-card); display: flex; align-items: center; justify-content: center;
+    transition: transform .12s ease;
+  }
+  .round-btn:active { transform: scale(0.92); }
+  .text-btn {
+    border: none; background: var(--card); color: var(--accent-dark); font-weight: 700; font-size: 12.5px;
+    padding: 10px 15px; border-radius: 100px; cursor: pointer; box-shadow: var(--shadow-card); white-space: nowrap;
+  }
+
+  .content { flex: 1; padding: 14px 30px 32px; min-width: 0; }
+
+  /* ---------------- shared card system ---------------- */
+  .card {
+    background: var(--card); border-radius: var(--radius); padding: 18px 20px;
+    box-shadow: var(--shadow-card); margin-bottom: 14px; min-width: 0;
+  }
+  .card h3, .card h2 {
+    font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+    margin: 0 0 12px; font-weight: 700; display: flex; align-items: center; gap: 9px;
+  }
+  .card h3 .hicon, .card h2 .hicon {
+    width: 26px; height: 26px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-dark);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid-2 .span-2 { grid-column: 1 / -1; }
+  @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  /* shared 2-up widget grid (weather / NDVI / decision / rewards cards etc.) --
+     used across dashboard, compliance, and managed pages */
+  .widget-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; min-width: 0; }
+  .widget { min-width: 0; margin-bottom: 0; }
+  .widget.wide { grid-column: 1 / -1; }
+  @media (max-width: 640px) { .widget-grid { grid-template-columns: 1fr; } }
+
+  .badge-live { color: var(--green-dark); font-weight: 700; }
+  .badge-sim { color: var(--orange-dark); font-weight: 700; }
+  .badge-fail { color: var(--red); font-weight: 700; }
+
+  .banner {
+    background: #fff6e2; border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 14px;
+    font-size: 12.5px; color: var(--orange-dark); line-height: 1.5;
+  }
+
+  .modal-veil {
+    position: fixed; inset: 0; background: rgba(10,30,28,0.42); z-index: 60;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-veil.show { display: flex; }
+  .modal-card { background: #fff; border-radius: var(--radius); padding: 26px; max-width: 360px; width: 100%; text-align: center; }
+  .modal-card .m-emoji { display: flex; align-items: center; justify-content: center; color: var(--accent-dark); margin: 0 auto 12px; }
+  .modal-card h3 { margin: 0 0 8px; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); justify-content: center; }
+  .modal-card p { font-size: 13.5px; color: #3a4544; line-height: 1.55; margin: 0 0 18px; }
+  .modal-card .m-close { border: none; background: var(--accent); color: #fff; font-weight: 700; padding: 11px 22px; border-radius: 100px; cursor: pointer; font-size: 14px; }
+
+  /* ---------------- bottom nav (mobile only — desktop uses sidebar) ---------------- */
+  .bottom-nav { display: none; }
+
+  @media (max-width: 860px) {
+    body { padding-bottom: 78px; }
+    .app-shell { flex-direction: column; }
+    .sidebar { display: none; }
+    .app-header { padding: 18px 16px 6px; }
+    .content { padding: 10px 16px 24px; }
+    .bottom-nav {
+      display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: rgba(255,255,255,0.94); backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%); border-top: 1px solid var(--border);
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    }
+    .bottom-nav a {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      text-decoration: none; color: var(--muted); font-size: 10.5px; font-weight: 700; padding: 4px 0;
+    }
+    .bottom-nav a .nav-icon { display: flex; }
+    .bottom-nav a.active { color: var(--accent-dark); }
+  }
+
+  @media (max-width: 420px) {
+    .app-header .greeting h1 { font-size: 19px; }
+    .content { padding: 8px 12px 20px; }
+    .card { padding: 15px 16px; }
+    .pill-select { padding: 8px 12px; }
+    .pill-select select { max-width: 34vw; }
+    .modal-card { padding: 20px; }
+  }
+
+  /* belt-and-braces: nothing in the app shell should ever force horizontal
+     scroll on the page itself -- wide content (tables, code) scrolls inside
+     its own container instead, per each page's overflow-x wrappers */
+  html, body { overflow-x: hidden; }
+  img, svg, canvas, table { max-width: 100%; }
+
+  {% block extra_style %}{% endblock %}
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <nav class="sidebar">
+    <div class="avatar" data-icon="wheat" data-size="22"></div>
+    <a href="/" class="side-link {% if active == 'dashboard' %}active{% endif %}" title="Dashboard"><span data-icon="grid" data-size="21"></span></a>
+    <a href="/order" class="side-link {% if active == 'order' %}active{% endif %}" id="sideOrderLink" title="Order"><span data-icon="cart" data-size="21"></span></a>
+    <a href="/services" class="side-link {% if active == 'services' %}active{% endif %}" title="Services"><span data-icon="users" data-size="21"></span></a>
+    <a href="/evidence" class="side-link {% if active == 'evidence' %}active{% endif %}" title="Evidence &amp; Validation"><span data-icon="flask" data-size="21"></span></a>
+    <a href="/compliance" class="side-link {% if active == 'compliance' %}active{% endif %}" title="Urban Plot Compliance"><span data-icon="city" data-size="21"></span></a>
+    <a href="/managed" class="side-link {% if active == 'managed' %}active{% endif %}" title="Fully Managed Plot"><span data-icon="bot" data-size="21"></span></a>
+    <div class="side-spacer"></div>
+    <a href="#" class="side-link" title="Settings"><span data-icon="gear" data-size="21"></span></a>
+  </nav>
+
+  <div class="main">
+    <header class="app-header">
+      <div class="greeting">
+        <h1>{% block greeting_title %}Hello, Farmer{% endblock %}</h1>
+        <div class="sub">{% block greeting_sub %}Smart Farm — Fertilizer Advisor{% endblock %}</div>
+      </div>
+      <div class="header-controls">
+        {% block header_extra %}{% endblock %}
+      </div>
+    </header>
+
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <a href="/" class="{% if active == 'dashboard' %}active{% endif %}"><span class="nav-icon" data-icon="grid" data-size="19"></span>Dashboard</a>
+  <a href="/order" id="bottomOrderLink" class="{% if active == 'order' %}active{% endif %}"><span class="nav-icon" data-icon="cart" data-size="19"></span>Order</a>
+  <a href="/services" class="{% if active == 'services' %}active{% endif %}"><span class="nav-icon" data-icon="users" data-size="19"></span>Services</a>
+  <a href="/evidence" class="{% if active == 'evidence' %}active{% endif %}"><span class="nav-icon" data-icon="flask" data-size="19"></span>Evidence</a>
+  <a href="/compliance" class="{% if active == 'compliance' %}active{% endif %}"><span class="nav-icon" data-icon="city" data-size="19"></span>Compliance</a>
+  <a href="/managed" class="{% if active == 'managed' %}active{% endif %}"><span class="nav-icon" data-icon="bot" data-size="19"></span>Managed</a>
+</nav>
+
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

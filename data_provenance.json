@@ -1,0 +1,68 @@
+{
+  "banana": {
+    "n_rows": 100,
+    "sources": [
+      "real_kaggle_mirror (https://raw.githubusercontent.com/gireesh777/Crop_Recommendation_System_using_ML/master/Dataset/Crop_recommendation.csv)"
+    ]
+  },
+  "cassava": {
+    "n_rows": 300,
+    "sources": [
+      "synthetic_reference_range (no public dataset exists for this crop)"
+    ]
+  },
+  "coconut": {
+    "n_rows": 100,
+    "sources": [
+      "real_kaggle_mirror (https://raw.githubusercontent.com/gireesh777/Crop_Recommendation_System_using_ML/master/Dataset/Crop_recommendation.csv)"
+    ]
+  },
+  "coffee": {
+    "n_rows": 100,
+    "sources": [
+      "real_kaggle_mirror (https://raw.githubusercontent.com/gireesh777/Crop_Recommendation_System_using_ML/master/Dataset/Crop_recommendation.csv)"
+    ]
+  },
+  "corn": {
+    "n_rows": 100,
+    "sources": [
+      "real_kaggle_mirror (https://raw.githubusercontent.com/gireesh777/Crop_Recommendation_System_using_ML/master/Dataset/Crop_recommendation.csv)"
+    ]
+  },
+  "durian": {
+    "n_rows": 300,
+    "sources": [
+      "synthetic_reference_range (no public dataset exists for this crop)"
+    ]
+  },
+  "longan": {
+    "n_rows": 300,
+    "sources": [
+      "synthetic_reference_range (no public dataset exists for this crop)"
+    ]
+  },
+  "mango": {
+    "n_rows": 100,
+    "sources": [
+      "real_kaggle_mirror (https://raw.githubusercontent.com/gireesh777/Crop_Recommendation_System_using_ML/master/Dataset/Crop_recommendation.csv)"
+    ]
+  },
+  "mangosteen": {
+    "n_rows": 300,
+    "sources": [
+      "synthetic_reference_range (no public dataset exists for this crop)"
+    ]
+  },
+  "rice": {
+    "n_rows": 100,
+    "sources": [
+      "real_kaggle_mirror (https://raw.githubusercontent.com/gireesh777/Crop_Recommendation_System_using_ML/master/Dataset/Crop_recommendation.csv)"
+    ]
+  },
+  "sugarcane": {
+    "n_rows": 300,
+    "sources": [
+      "synthetic_reference_range (no public dataset exists for this crop)"
+    ]
+  }
+}

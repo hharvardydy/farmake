@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.Python
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Editor/OS cruft
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local-only secrets (if you ever add a .env file for API keys/tokens)
+.env
+
+# NOTE: crop_classifier.joblib, yield_model.joblib, pest_model.joblib, the
+# *.csv training data, and the *_meta.json / data_provenance.json /
+# validation_results.json files are intentionally NOT ignored -- Render
+# doesn't run train_model.py at deploy time, it just installs
+# requirements.txt and starts the app, so those files must be committed to
+# the repo or the live site won't have trained models to load.

@@ -1,0 +1,1296 @@
+{% extends "base.html" %}
+{% block title %}Smart Farm — Dashboard{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block greeting_title %}Hello, Farmer{% endblock %}
+{% block greeting_sub %}Here's today's fertilizer decision{% endblock %}
+
+{% block header_extra %}
+  <div class="pill-select">
+    <span class="p-icon" data-icon="leaf" data-size="15"></span>
+    <select id="cropSelect">
+      {% for c in crops %}
+      <option value="{{ c }}">{{ c | capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="pill-select">
+    <span class="p-icon" data-icon="pin" data-size="15"></span>
+    <select id="locationSelect">
+      {% for key, loc in locations.items() %}
+      <option value="{{ key }}" {% if key == default_location %}selected{% endif %}>{{ loc.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="text-btn" id="geoBtn"><span data-icon="pin" data-size="13"></span> My location</button>
+  <button class="round-btn" id="refreshBtn" title="New sensor reading"><span data-icon="refresh" data-size="17"></span></button>
+{% endblock %}
+
+{% block content %}
+<div id="mainWrap">
+
+  <div class="location-status" id="locationStatus"></div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="wheat" data-size="15"></span> Predicted Yield Growth — Next 14 Days</h3>
+    <div class="chart-holder"><canvas id="yieldChart"></canvas></div>
+  </div>
+
+  <div class="analytics-grid">
+    <div class="card chart-cell">
+      <h3><span class="hicon" data-icon="trendingUp" data-size="15"></span> Daily Growth Rate (%)</h3>
+      <div class="chart-holder"><canvas id="growthRateChart"></canvas></div>
+    </div>
+    <div class="card chart-cell">
+      <h3><span class="hicon" data-icon="bug" data-size="15"></span> Pest / Disease Risk Score</h3>
+      <div class="chart-holder"><canvas id="pestChart"></canvas></div>
+    </div>
+    <div class="card stat-card" id="statYield"></div>
+    <div class="card stat-card" id="statGrowth"></div>
+    <div class="card stat-card" id="statPest"></div>
+    <div class="card stat-card" id="statHealth"></div>
+  </div>
+
+  <div class="widget-grid">
+
+    <div class="card widget decision wide" id="decisionWidget">
+      <h3><span class="hicon" data-icon="target" data-size="15"></span> Today's Decision</h3>
+      <div id="recArea"></div>
+    </div>
+
+    <div class="card widget rewards wide" id="rewardsWidget">
+      <h3><span class="hicon" data-icon="trophy" data-size="15"></span> Rewards &amp; Savings</h3>
+      <div id="rewardsArea"></div>
+    </div>
+
+    <div class="card widget field-widget wide">
+      <div class="fw-head">
+        <div class="status-line"><span class="dot" id="fieldDot"></span> <span id="fieldStatusText">Loading field…</span></div>
+        <button class="expand-btn" id="expandFieldBtn"><span data-icon="grid" data-size="12"></span> Expand</button>
+      </div>
+      <div class="field-canvas-wrap"><canvas id="fieldCanvas"></canvas></div>
+      <div class="field-caption">
+        <div class="field-hint">Drag to rotate · shape = crop, color = nutrients, height = growth stage</div>
+      </div>
+    </div>
+
+    <div class="card widget">
+      <h3><span class="hicon" data-icon="flask" data-size="15"></span> Soil vs. Target</h3>
+      <div class="ring-grid" id="ringRow"></div>
+    </div>
+
+    <div class="card widget">
+      <h3><span class="hicon" data-icon="sun" data-size="15"></span> Weather Today</h3>
+      <div id="weatherToday"></div>
+    </div>
+
+    <div class="card widget">
+      <h3><span class="hicon" data-icon="droplet" data-size="15"></span> Today's Task</h3>
+      <div id="todayTask"></div>
+    </div>
+
+    <div class="card widget">
+      <h3><span class="hicon" data-icon="phone" data-size="15"></span> LINE Push</h3>
+      <div id="lineArea"></div>
+    </div>
+
+    <div class="card widget">
+      <h3><span class="hicon" data-icon="satellite" data-size="15"></span> Satellite NDVI (real MODIS)</h3>
+      <div id="ndviArea"></div>
+    </div>
+
+    <div class="card widget wide" id="pestPhotoWidget">
+      <h3><span class="hicon" data-icon="camera" data-size="15"></span> Photo Pest / Disease Check</h3>
+      <div class="pest-photo-body">
+        <p class="pest-photo-hint">Upload or take a photo of a leaf — a real color analysis of your actual photo
+          runs below (heuristic, not a trained pest classifier — see result for details).</p>
+        <div class="pest-photo-controls">
+          <label class="text-btn pest-upload-btn" for="pestPhotoInput"><span data-icon="camera" data-size="13"></span> Choose / take photo</label>
+          <input type="file" id="pestPhotoInput" accept="image/*" capture="environment" style="display:none;">
+          <span id="pestPhotoFileName" class="pest-photo-filename"></span>
+        </div>
+        <img id="pestPhotoPreview" class="pest-photo-preview" style="display:none;">
+        <div id="pestPhotoResult"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="droplet" data-size="15"></span> Water &amp; Fertilize — Full 14-Day Plan</h3>
+    <div id="taskList"></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="chart" data-size="15"></span> Adaptive Fertilizer Schedule</h3>
+    <canvas class="chartjs" id="scheduleChart" height="170"></canvas>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="sun" data-size="15"></span> 14-Day Weather</h3>
+    <div class="weather-scroll" id="weatherScroll"></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="document" data-size="15"></span> Data Sources for This Session</h3>
+    <div id="provenanceBody"></div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_style %}
+  .location-status { font-size: 11.5px; color: var(--muted); margin: 0 0 12px 2px; line-height: 1.5; }
+
+  .analytics-grid { display: grid; grid-template-columns: 1.5fr 1.5fr 1fr 1fr; grid-template-rows: auto auto; gap: 14px; margin-bottom: 14px; }
+  .analytics-grid .chart-cell { grid-row: 1 / 3; display:flex; flex-direction:column; min-width: 0; margin-bottom: 0; }
+  .analytics-grid .chart-cell .chart-holder { position: relative; flex: 1; min-height: 190px; }
+  .stat-card { padding: 16px 18px; margin-bottom: 0; }
+  .stat-card .stat-label { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-bottom: 8px; text-transform: none; letter-spacing: 0; }
+  .stat-card .stat-value { font-size: 25px; font-weight: 800; letter-spacing: -0.02em; }
+  .stat-card .stat-delta { font-size: 12px; font-weight: 700; margin-top: 4px; }
+  .stat-card .stat-delta.good { color: var(--green-dark); }
+  .stat-card .stat-delta.warn { color: var(--orange-dark); }
+  .stat-card .stat-delta.bad { color: var(--red); }
+  .stat-card .stat-note { font-size: 10.5px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+
+  @media (max-width: 760px) {
+    .analytics-grid { grid-template-columns: 1fr 1fr; }
+    .analytics-grid .chart-cell { grid-row: auto; grid-column: 1 / -1; }
+  }
+  @media (max-width: 460px) {
+    .analytics-grid { grid-template-columns: 1fr; }
+    .analytics-grid .chart-cell { grid-column: 1; }
+  }
+
+  .decision-body { display:flex; align-items:flex-start; gap: 12px; cursor: pointer; }
+  .decision-body .emoji { font-size: 36px; line-height: 1; flex-shrink: 0; }
+  .decision-body .title { font-size: 20px; font-weight: 800; margin-bottom: 4px; line-height: 1.25; }
+  .decision-body .title.apply { color: var(--green-dark); }
+  .decision-body .title.wait { color: var(--orange-dark); }
+  .decision-body .title.hold { color: #48585a; }
+  .decision-body .sub { font-size: 15px; color: #34433f; line-height: 1.5; }
+  .widget.decision.apply { background: linear-gradient(135deg,#e7f3e9,#ffffff); }
+  .widget.decision.wait { background: linear-gradient(135deg,#fff6e6,#ffffff); }
+  .widget.decision.hold { background: linear-gradient(135deg,#eef2ee,#ffffff); }
+  ul.reasons { margin: 10px 0 0; padding-left: 20px; font-size: 14.5px; line-height: 1.7; color: #34433f; display:none; }
+  ul.reasons.open { display: block; }
+  .tap-hint { font-size: 12px; color: var(--accent-dark); margin-top: 8px; font-weight: 700; }
+
+  .field-widget { padding: 0; overflow: hidden; }
+  .field-widget .fw-head { display:flex; align-items:center; justify-content:space-between; padding: 14px 16px 0; }
+  .field-canvas-wrap { position: relative; height: 150px; background: linear-gradient(180deg,#cfe9d2,#f3faf3); transition: height .25s ease; margin-top: 10px; border-radius: var(--radius-xs); overflow: hidden; }
+  .field-canvas-wrap.expanded { height: 320px; }
+  #fieldCanvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .field-caption { padding: 10px 16px 16px; }
+  .field-caption .status-line { display:flex; align-items:center; gap:6px; font-size: 13.5px; font-weight: 700; }
+  .field-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display:inline-block; flex-shrink:0; }
+  .expand-btn { border:none; background: var(--accent-soft); color: var(--accent-dark); font-size: 12px; font-weight: 700; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+
+  .ring-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .ring-item { text-align: center; min-width: 0; }
+  .ring-item svg { width: 58px; height: 58px; max-width: 100%; }
+  .ring-item .lbl { font-size: 11.5px; color: var(--text); font-weight: 700; margin-top: 2px; overflow-wrap: break-word; }
+  @media (max-width: 380px) { .ring-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .weather-today { display:flex; align-items:center; gap: 12px; }
+  .weather-today .big-emoji { font-size: 38px; }
+  .weather-today .t { font-size: 24px; font-weight: 800; }
+  .weather-today .r { font-size: 13px; color: var(--blue); font-weight: 700; }
+  .weather-mini-row { display:flex; gap: 8px; margin-top: 14px; }
+  .wmini { flex:1; background: var(--accent-soft); border-radius: 12px; padding: 8px 4px; text-align:center; }
+  .wmini .d { font-size: 10.5px; color: var(--muted); font-weight:700; }
+  .wmini .e { font-size: 16px; margin: 3px 0; }
+  .wmini .t2 { font-size: 12px; font-weight: 700; }
+
+  .today-task { display:flex; align-items:center; gap: 12px; }
+  .task-icon {
+    width: 42px; height: 42px; border-radius: 13px; display:flex; align-items:center;
+    justify-content:center; font-size: 20px; background: #eef2f1; opacity: .35; flex-shrink:0;
+  }
+  .task-icon.on { opacity: 1; background: #e2f0fb; }
+  .task-icon.on.fert { background: #e2f7ea; }
+  .today-task .note { font-size: 14.5px; font-weight: 600; color: var(--text); line-height: 1.4; }
+
+  .line-status { display:flex; align-items:center; gap:6px; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+  .line-preview { font-size: 11.5px; color: #34433f; line-height: 1.4; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+
+  .weather-scroll { display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; -ms-overflow-style:none; scrollbar-width:none; }
+  .weather-scroll::-webkit-scrollbar { display:none; }
+  .wday { flex: 0 0 66px; background: var(--accent-soft); border-radius: 14px; padding: 10px 6px; text-align:center; }
+  .wday .d { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+  .wday .emoji { font-size: 18px; margin: 5px 0 3px; }
+  .wday .t { font-size: 12.5px; font-weight: 700; }
+  .wday .r { font-size: 10px; color: var(--blue); font-weight: 600; margin-top: 2px; }
+
+  canvas.chartjs { max-width: 100%; }
+
+  .task-row {
+    display: flex; align-items: center; gap: 10px; padding: 9px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .task-row:last-child { border-bottom: none; }
+  .task-row .day-lbl { width: 48px; font-size: 13px; font-weight: 700; color: var(--text); flex-shrink: 0; }
+  .task-row .icons { display: flex; gap: 6px; flex-shrink: 0; }
+  .task-row .task-icon { width: 34px; height: 34px; font-size: 16px; border-radius: 10px; }
+  .task-row .task-note { font-size: 14px; font-weight: 500; color: var(--text); flex: 1; }
+  .task-row.today { background: var(--accent-soft); border-radius: 12px; }
+
+  .prov-line { font-size: 12px; color: #34433f; line-height:1.6; margin-bottom: 8px; }
+  .prov-line b { color: var(--text); }
+  .prov-line a { color: var(--blue); word-break: break-all; }
+
+  .loading-veil { opacity: .45; pointer-events: none; transition: opacity .15s ease; }
+
+  .ndvi-value-row { display:flex; align-items: baseline; gap: 10px; }
+  .ndvi-value-row .ndvi-num { font-size: 25px; font-weight: 800; letter-spacing: -0.02em; }
+  .ndvi-value-row .ndvi-trend { font-size: 12.5px; font-weight: 700; }
+  .ndvi-vigor { font-size: 13px; font-weight: 600; margin-top: 4px; color: var(--text); }
+  .ndvi-meta { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .ndvi-meta a { color: var(--blue); word-break: break-all; }
+  .ndvi-unavailable { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  .pest-photo-hint { font-size: 12.5px; color: #34433f; line-height: 1.5; margin: 0 0 12px; }
+  .pest-photo-controls { display:flex; align-items:center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .pest-upload-btn { display:inline-flex; }
+  .pest-photo-filename { font-size: 12px; color: var(--muted); }
+  .pest-photo-preview { max-width: 220px; max-height: 220px; border-radius: var(--radius-sm); display:block; margin-bottom: 12px; object-fit: cover; }
+  .pest-result-card { border-radius: var(--radius-sm); padding: 14px 16px; background: var(--accent-soft); }
+  .pest-result-card.level-moderate { background: #fff6e6; }
+  .pest-result-card.level-high { background: #fdeceb; }
+  .pest-result-bars { display:flex; height: 10px; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+  .pest-result-bars span { display:block; height: 100%; }
+  .pest-result-note { font-size: 13px; color: var(--text); line-height: 1.5; margin: 6px 0 8px; }
+  .pest-result-source { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .pest-result-source .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-bottom: 1px; }
+  .pest-photo-error { font-size: 13px; color: var(--red); }
+
+  .widget.rewards { background: linear-gradient(135deg,#eef8ef,#ffffff); }
+  .rewards-top { display:flex; align-items:center; gap: 20px; flex-wrap: wrap; margin-bottom: 12px; }
+  .rewards-stat { flex: 1; min-width: 110px; }
+  .rewards-stat .rs-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+  .rewards-stat .rs-value { font-size: 22px; font-weight: 800; color: var(--text); }
+  .rewards-stat .rs-value.money { color: var(--green-dark); }
+  .rewards-badge { display:inline-flex; align-items:center; gap: 6px; background: #fff; border-radius: 100px; padding: 6px 14px; font-size: 12.5px; font-weight: 700; box-shadow: var(--shadow-card); }
+  .rewards-badge .tier-seed { color: var(--accent-dark); }
+  .rewards-badge .tier-bronze { color: #a15c2e; }
+  .rewards-badge .tier-silver { color: #7c8a95; }
+  .rewards-badge .tier-gold { color: #b8860b; }
+  .rewards-badge .tier-master { color: #d4a017; }
+  .rewards-progress { height: 8px; border-radius: 6px; background: #e1ede2; overflow: hidden; margin-top: 10px; }
+  .rewards-progress-bar { height: 100%; background: var(--accent); border-radius: 6px; transition: width .3s ease; }
+  .rewards-note { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+
+  .decision-prompt { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 10px; line-height: 1.4; }
+  .decision-actions { display:flex; gap: 10px; flex-wrap: wrap; }
+  .decision-btn {
+    border: none; font-weight: 700; font-size: 13.5px; padding: 11px 18px; border-radius: 12px; cursor: pointer;
+  }
+  .decision-btn.yes { background: var(--accent); color: #fff; }
+  .decision-btn.skip { background: var(--accent-soft); color: var(--accent-dark); }
+  .decision-btn:disabled { opacity: .55; cursor: default; }
+  .decision-confirmed { font-size: 13.5px; font-weight: 700; color: var(--green-dark); display:flex; align-items:center; gap:6px; }
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/* ---------------- 3D field scene ---------------- */
+let scene, camera, renderer, controls, plantGroup, cloudGroup;
+const canvasWrap = document.querySelector(".field-canvas-wrap");
+
+// Procedurally paints a furrowed-soil texture onto a canvas -- no external
+// image asset needed (keeps the scene self-contained/offline-safe), but
+// looks far less "flat plastic gray-brown" than a single solid color.
+function makeSoilTexture() {
+  const size = 512;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#8a6a45";
+  ctx.fillRect(0, 0, size, size);
+  // subtle mottled noise for a "real dirt" look
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * size, y = Math.random() * size;
+    const shade = Math.random() * 40 - 20;
+    ctx.fillStyle = `rgba(${shade > 0 ? 60 : 20},${shade > 0 ? 40 : 15},${shade > 0 ? 20 : 5},${0.08 + Math.random() * 0.1})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 1 + Math.random() * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // planting-row furrows (darker bands), matching the row spacing used below
+  ctx.strokeStyle = "rgba(35,22,10,0.35)";
+  ctx.lineWidth = 6;
+  for (let x = 20; x < size; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, size);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+// ---- static scene decoration -- all procedural (canvas textures / basic
+// geometry), no external model/image files, so the scene stays self-
+// contained. Purely cosmetic set-dressing around the actual crop-field
+// data (the plants themselves) -- keeps focus on the real data while
+// making the card look like a place, not a gray test scene.
+
+function makeGlowTexture() {
+  const size = 128;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d");
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, "rgba(255,246,214,0.95)");
+  grad.addColorStop(0.4, "rgba(255,238,190,0.35)");
+  grad.addColorStop(1, "rgba(255,238,190,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(c);
+}
+
+function addSky(scene) {
+  const skyGeo = new THREE.SphereGeometry(60, 24, 14);
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      topColor: { value: new THREE.Color(0x8fc6ec) },
+      bottomColor: { value: new THREE.Color(0xe6f5e2) },
+      offset: { value: 6 },
+      exponent: { value: 0.65 },
+    },
+    vertexShader: `varying vec3 vWorldPosition;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorldPosition = worldPosition.xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `uniform vec3 topColor; uniform vec3 bottomColor; uniform float offset; uniform float exponent;
+      varying vec3 vWorldPosition;
+      void main() {
+        float h = normalize(vWorldPosition + vec3(0.0, offset, 0.0)).y;
+        gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), exponent), 0.0)), 1.0);
+      }`,
+    side: THREE.BackSide,
+  });
+  scene.add(new THREE.Mesh(skyGeo, skyMat));
+}
+
+function addSunGlow(scene, sunPosition) {
+  const mat = new THREE.SpriteMaterial({
+    map: makeGlowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const glow = new THREE.Sprite(mat);
+  glow.scale.set(11, 11, 1);
+  glow.position.copy(sunPosition).multiplyScalar(2.3);
+  scene.add(glow);
+}
+
+function makeCloud(scale) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.88, fog: false });
+  const puffs = 4 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < puffs; i++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.45 + Math.random() * 0.3, 7, 6), mat);
+    m.position.set((Math.random() - 0.5) * 1.7, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.9);
+    g.add(m);
+  }
+  g.scale.set(scale, scale * 0.55, scale);
+  return g;
+}
+
+function addClouds(scene) {
+  const group = new THREE.Group();
+  [[-9, 7.5, -11, 2.3], [7, 8.2, -13, 2.9], [-3, 9, -15, 1.9], [11, 6.8, -7, 1.7]].forEach(([x, y, z, s]) => {
+    const cloud = makeCloud(s);
+    cloud.position.set(x, y, z);
+    group.add(cloud);
+  });
+  scene.add(group);
+  return group; // returned so animate() can drift it slowly
+}
+
+function makeBarn() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xa63a2e, roughness: 0.85 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf3ede0, roughness: 0.7 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x40372f, roughness: 0.9 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 1.7), wallMat);
+  body.position.y = 0.75;
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.65, 0.95, 4), roofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 1.5 + 0.47;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.85), trimMat);
+  door.position.set(0, 0.42, 0.86);
+  g.add(door);
+
+  const trimBeam = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.08, 0.08), trimMat);
+  trimBeam.position.set(0, 1.5, 0.87);
+  g.add(trimBeam);
+
+  return g;
+}
+
+function makeBush(scale) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x4f7a48, roughness: 0.95 });
+  for (let i = 0; i < 5; i++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.32 + Math.random() * 0.16, 6, 5), mat);
+    m.position.set((Math.random() - 0.5) * 0.6, Math.random() * 0.28 + 0.24, (Math.random() - 0.5) * 0.6);
+    m.castShadow = true;
+    g.add(m);
+  }
+  g.scale.setScalar(scale);
+  return g;
+}
+
+function addFence(scene) {
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.9 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xa9835a, roughness: 0.9 });
+  const group = new THREE.Group();
+
+  function addRun(x1, z1, x2, z2, count) {
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.5, 5), postMat);
+      post.position.set(x1 + (x2 - x1) * t, 0.25, z1 + (z2 - z1) * t);
+      post.castShadow = true;
+      group.add(post);
+    }
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    [0.42, 0.24].forEach(yPos => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.05), railMat);
+      rail.position.set((x1 + x2) / 2, yPos, (z1 + z2) / 2);
+      rail.rotation.y = Math.atan2(z2 - z1, x2 - x1);
+      group.add(rail);
+    });
+  }
+  addRun(-7.6, -7.6, 7.6, -7.6, 13);   // back edge
+  addRun(-7.6, -7.6, -7.6, 7.6, 13);   // left edge
+  scene.add(group);
+}
+
+function addBackgroundDecor(scene) {
+  addFence(scene);
+
+  const barn = makeBarn();
+  barn.position.set(-5.6, 0, -5.4);
+  barn.rotation.y = 0.15;
+  scene.add(barn);
+
+  [[7.2, 0, 6, 1], [7.6, 0, 1.5, 0.8], [-7.2, 0, 6.5, 1.05], [6.6, 0, -4.5, 0.9], [-3.5, 0, -7, 0.85]]
+    .forEach(([x, y, z, s]) => {
+      const bush = makeBush(s);
+      bush.position.set(x, y, z);
+      scene.add(bush);
+    });
+}
+
+function initScene() {
+  const canvas = document.getElementById("fieldCanvas");
+  scene = new THREE.Scene();
+  scene.background = null;
+  scene.fog = new THREE.Fog(0xdcefdc, 11, 22); // soft depth fade instead of a hard edge at the render bounds
+
+  const w = canvasWrap.clientWidth, h = canvasWrap.clientHeight;
+  camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+  camera.position.set(6.5, 5, 8.5);
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; // filmic grading -- richer greens, less "flat CG" look
+  renderer.toneMappingExposure = 1.15;
+  renderer.outputEncoding = THREE.sRGBEncoding; // this page pins three@0.128.0, which predates the outputColorSpace rename
+
+  // Three-point-ish lighting instead of a single flat sun: warm key light
+  // (casts the shadows), cool sky fill from the hemisphere, and a soft
+  // rim/fill light from the opposite side so shadowed foliage isn't pure
+  // black -- much closer to how real outdoor daylight actually looks.
+  const hemi = new THREE.HemisphereLight(0xeaf6ff, 0x3a5a40, 0.85);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xfff2d9, 1.4);
+  sun.position.set(6, 9, 4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -9; sun.shadow.camera.right = 9;
+  sun.shadow.camera.top = 9; sun.shadow.camera.bottom = -9;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 25;
+  sun.shadow.bias = -0.0015;
+  scene.add(sun);
+
+  const fill = new THREE.DirectionalLight(0xcfe8ff, 0.35);
+  fill.position.set(-6, 4, -5);
+  scene.add(fill);
+
+  const groundGeo = new THREE.PlaneGeometry(16, 16);
+  const groundMat = new THREE.MeshStandardMaterial({ map: makeSoilTexture(), roughness: 0.95 });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // set dressing -- gives the field a horizon/place to sit in instead of
+  // floating on a gray void; none of this is data-driven, purely cosmetic
+  addSky(scene);
+  addSunGlow(scene, sun.position);
+  cloudGroup = addClouds(scene);
+  addBackgroundDecor(scene);
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 4;
+  controls.maxDistance = 16;
+  controls.maxPolarAngle = Math.PI / 2.15;
+  controls.target.set(0, 0.5, 0);
+  controls.autoRotate = true;       // gentle idle spin so the field reads as 3D at a glance, before anyone drags it
+  controls.autoRotateSpeed = 0.6;
+  controls.update();
+  controls.addEventListener("start", () => { controls.autoRotate = false; }); // stop as soon as the visitor takes control
+
+  plantGroup = new THREE.Group();
+  scene.add(plantGroup);
+
+  window.addEventListener("resize", onResize);
+  animate();
+}
+
+function onResize() {
+  const w = canvasWrap.clientWidth, h = canvasWrap.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  if (cloudGroup) {
+    cloudGroup.position.x += 0.0025; // slow drift, just enough to feel alive without being distracting
+    if (cloudGroup.position.x > 6) cloudGroup.position.x = -6;
+  }
+  renderer.render(scene, camera);
+}
+
+function healthColor(pct) {
+  if (pct >= 0.9) return 0x34c759;
+  if (pct >= 0.6) return 0x9ccc3f;
+  if (pct >= 0.35) return 0xff9500;
+  return 0xd9432e;
+}
+
+function leafMat(color) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.8, side: THREE.DoubleSide });
+}
+function trunkMat(color = 0x6b4a2b) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 1 });
+}
+
+const PLANT_BUILDERS = {
+  rice(color, h) {
+    const g = new THREE.Group();
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const bladeH = (0.32 + Math.random() * 0.1) * h;
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.02, bladeH, 4), leafMat(color));
+      const ang = (i / n) * Math.PI * 2;
+      const lean = 0.18;
+      blade.position.set(Math.cos(ang) * 0.05, bladeH / 2, Math.sin(ang) * 0.05);
+      blade.rotation.z = Math.cos(ang) * lean;
+      blade.rotation.x = Math.sin(ang) * lean;
+      g.add(blade);
+    }
+    return g;
+  },
+  cassava(color, h) {
+    const g = new THREE.Group();
+    const stemH = 0.5 * h;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, stemH, 6), trunkMat(0x7a5a3a));
+    stem.position.y = stemH / 2;
+    g.add(stem);
+    const nLeaves = 6;
+    for (let i = 0; i < nLeaves; i++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.26 * h, 3), leafMat(color));
+      const ang = (i / nLeaves) * Math.PI * 2;
+      leaf.position.set(Math.cos(ang) * 0.1, stemH - 0.05, Math.sin(ang) * 0.1);
+      leaf.rotation.z = Math.PI / 2 - 0.5;
+      leaf.rotation.y = ang;
+      g.add(leaf);
+    }
+    return g;
+  },
+  maize(color, h) {
+    const g = new THREE.Group();
+    const stalkH = 0.85 * h;
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, stalkH, 6), trunkMat(0x5c8a3c));
+    stalk.position.y = stalkH / 2;
+    g.add(stalk);
+    const nLeaves = 5;
+    for (let i = 0; i < nLeaves; i++) {
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34 * h, 0.09), leafMat(color));
+      const yPos = stalkH * (0.3 + 0.12 * i);
+      leaf.position.set(0, yPos, 0);
+      leaf.rotation.z = 1.1;
+      leaf.rotation.y = i * 1.3;
+      leaf.position.x = Math.cos(i * 1.3) * 0.14;
+      leaf.position.z = Math.sin(i * 1.3) * 0.14;
+      g.add(leaf);
+    }
+    const cob = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.16 * h, 6), new THREE.MeshStandardMaterial({ color: 0xe8c144, roughness: 0.7 }));
+    cob.position.set(0.06, stalkH * 0.55, 0.03);
+    cob.rotation.z = 0.3;
+    g.add(cob);
+    return g;
+  },
+  sugarcane(color, h) {
+    const g = new THREE.Group();
+    const positions = [[0, 0], [0.05, 0.05], [-0.05, 0.03], [0.02, -0.06]];
+    positions.forEach(([x, z]) => {
+      const caneH = (0.85 + Math.random() * 0.15) * h;
+      const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, caneH, 6), trunkMat(0xa8c060));
+      cane.position.set(x, caneH / 2, z);
+      g.add(cane);
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18 * h, 5), leafMat(color));
+      tuft.position.set(x, caneH + 0.08 * h, z);
+      g.add(tuft);
+    });
+    return g;
+  },
+  durian(color, h) {
+    const g = new THREE.Group();
+    const trunkH = 0.4 * h;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, trunkH, 7), trunkMat(0x5a4128));
+    trunk.position.y = trunkH / 2;
+    g.add(trunk);
+    const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34 * h, 0), leafMat(color));
+    canopy.position.y = trunkH + 0.3 * h;
+    g.add(canopy);
+    return g;
+  },
+  mangosteen(color, h) {
+    const g = new THREE.Group();
+    const trunkH = 0.38 * h;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, trunkH, 7), trunkMat(0x4a3a28));
+    trunk.position.y = trunkH / 2;
+    g.add(trunk);
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.32 * h, 8, 6), leafMat(color));
+    canopy.scale.set(1, 0.9, 1);
+    canopy.position.y = trunkH + 0.27 * h;
+    g.add(canopy);
+    return g;
+  },
+  longan(color, h) {
+    const g = new THREE.Group();
+    const trunkH = 0.32 * h;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, trunkH, 7), trunkMat(0x6b4a2b));
+    trunk.position.y = trunkH / 2;
+    g.add(trunk);
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.36 * h, 8, 6), leafMat(color));
+    canopy.scale.set(1.15, 0.65, 1.15);
+    canopy.position.y = trunkH + 0.2 * h;
+    g.add(canopy);
+    return g;
+  },
+};
+
+function buildPlant(crop, healthPct, heightScale) {
+  const foliageColor = healthColor(healthPct);
+  const builder = PLANT_BUILDERS[crop];
+  if (builder) return builder(foliageColor, heightScale);
+  const g = new THREE.Group();
+  const trunkH = 0.35 * heightScale;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, trunkH, 6), trunkMat());
+  trunk.position.y = trunkH / 2;
+  g.add(trunk);
+  const foliage = new THREE.Mesh(new THREE.ConeGeometry(0.32 * heightScale, 0.6 * heightScale, 8), leafMat(foliageColor));
+  foliage.position.y = trunkH + (0.6 * heightScale) / 2 - 0.02;
+  g.add(foliage);
+  return g;
+}
+
+function renderField(data) {
+  while (plantGroup.children.length) plantGroup.remove(plantGroup.children[0]);
+
+  const nTarget = data.target.N, nSensor = data.sensor.N;
+  const healthPct = Math.max(0, Math.min(1, nSensor / nTarget));
+  const growthStage = Math.max(0.55, Math.min(1.3, data.sensor.soil_moisture / 55));
+
+  const TREE_CROPS = new Set(["durian", "mangosteen", "longan"]);
+  const isTree = TREE_CROPS.has(data.crop);
+  const rows = isTree ? 3 : 6, cols = isTree ? 4 : 8, spacing = isTree ? 1.7 : 0.85;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const jitterHealth = Math.max(0, Math.min(1, healthPct + (Math.random() - 0.5) * 0.12));
+      const jitterHeight = growthStage + (Math.random() - 0.5) * 0.15;
+      const plant = buildPlant(data.crop, jitterHealth, jitterHeight);
+      plant.position.set((c - (cols - 1) / 2) * spacing, 0, (r - (rows - 1) / 2) * spacing);
+      plant.traverse(obj => { if (obj.isMesh) obj.castShadow = true; }); // so each plant actually drops a shadow onto the soil below
+      plantGroup.add(plant);
+    }
+  }
+
+  const dot = document.getElementById("fieldDot");
+  const label = healthPct >= 0.9 ? "Healthy"
+    : healthPct >= 0.6 ? "Mild deficiency"
+    : healthPct >= 0.35 ? "Moderate deficiency"
+    : "Low nutrients";
+  dot.style.background = "#" + healthColor(healthPct).toString(16).padStart(6, "0");
+  document.getElementById("fieldStatusText").textContent = `${data.crop.charAt(0).toUpperCase()+data.crop.slice(1)} — ${label}`;
+}
+
+/* ---------------- data + UI ---------------- */
+enhanceSelect(document.getElementById("cropSelect"));
+enhanceSelect(document.getElementById("locationSelect"));
+let currentCrop = document.getElementById("cropSelect").value;
+let currentLocation = { type: "preset", key: document.getElementById("locationSelect").value };
+let geoAccuracyWarning = "";
+let scheduleChart = null, yieldChart = null, growthRateChart = null, pestChart = null;
+
+function locationQueryParams() {
+  if (currentLocation.type === "geo") {
+    return `&lat=${currentLocation.lat}&lon=${currentLocation.lon}&location_label=${encodeURIComponent(currentLocation.label)}`;
+  }
+  return `&location=${currentLocation.key}`;
+}
+
+function weatherEmoji(rain) {
+  if (rain >= 15) return Icon("cloudRain", { size: 20 });
+  if (rain >= 3) return Icon("cloudDrizzle", { size: 20 });
+  return Icon("sun", { size: 20 });
+}
+
+function dayLabel(dateStr, idx) {
+  if (idx === 0) return "Today";
+  const d = new Date(dateStr);
+  return d.toLocaleDateString(undefined, { weekday: "short" });
+}
+
+/* ---------------- rewards / incentive (tracked locally in this browser) ---------------- */
+const REWARDS_KEY = "smartfarm_rewards_v1";
+const BADGE_TIERS = [
+  { min: 0, name: "Seedling", icon: "sprout", cls: "tier-seed", next: 50 },
+  { min: 50, name: "Bronze Farmer", icon: "medal", cls: "tier-bronze", next: 150 },
+  { min: 150, name: "Silver Farmer", icon: "medal", cls: "tier-silver", next: 300 },
+  { min: 300, name: "Gold Farmer", icon: "medal", cls: "tier-gold", next: 600 },
+  { min: 600, name: "Master Farmer", icon: "trophy", cls: "tier-master", next: null },
+];
+
+function todayISO() { return new Date().toISOString().slice(0, 10); }
+function isoDaysAgo(iso, n) {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+function loadRewards() {
+  try {
+    const raw = localStorage.getItem(REWARDS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { console.warn("Rewards state unreadable, resetting:", e); }
+  return { points: 0, streak: 0, lastMarkedDate: null, markedCount: 0 };
+}
+function saveRewards(state) {
+  try { localStorage.setItem(REWARDS_KEY, JSON.stringify(state)); } catch (e) { console.warn("Couldn't save rewards state:", e); }
+}
+function badgeFor(points) {
+  let tier = BADGE_TIERS[0];
+  for (const t of BADGE_TIERS) if (points >= t.min) tier = t;
+  return tier;
+}
+
+/* ---------------- missed-work carry-forward (adaptive schedule reacts to "Not yet") ---------------- */
+const MISSED_DOSE_KEY = "smartfarm_missed_dose_v1";
+const CLIENT_RAIN_THRESHOLD_MM = 5; // must match app.py's RAIN_THRESHOLD_MM
+
+function loadMissedDose(crop) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MISSED_DOSE_KEY) || "{}");
+    return raw[crop] || 0;
+  } catch (e) { return 0; }
+}
+function addMissedDose(crop, kg) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MISSED_DOSE_KEY) || "{}");
+    raw[crop] = Math.round(((raw[crop] || 0) + kg) * 10) / 10;
+    localStorage.setItem(MISSED_DOSE_KEY, JSON.stringify(raw));
+  } catch (e) { console.warn("Couldn't save missed-dose state:", e); }
+}
+function clearMissedDose(crop) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MISSED_DOSE_KEY) || "{}");
+    delete raw[crop];
+    localStorage.setItem(MISSED_DOSE_KEY, JSON.stringify(raw));
+  } catch (e) { /* noop */ }
+}
+
+/**
+ * If a previous "Not yet" left fertilizer un-applied, the adaptive schedule
+ * has to actually react to that missed work -- otherwise the plan silently
+ * assumes it happened. This rolls the missed kg/ha forward onto the next
+ * upcoming dry day (rain still washes it out, so we don't dump it on a
+ * rainy day) and updates that day's note/prompt so it's visible why the
+ * dose changed. Real quantity carried, not just a cosmetic reminder.
+ */
+function applyMissedWorkCarryForward(schedule, crop) {
+  const missed = loadMissedDose(crop);
+  if (missed <= 0) return schedule;
+  const targetIdx = schedule.findIndex(s => s.rainfall < CLIENT_RAIN_THRESHOLD_MM);
+  if (targetIdx === -1) return schedule; // every remaining day is rainy -- nothing safe to carry onto yet, keep it pending
+  const s = schedule[targetIdx];
+  s.dose_kg_ha = Math.round((s.dose_kg_ha + missed) * 10) / 10;
+  s.fertilize = true;
+  s.note = `${s.note} (+${missed}kg/ha carried forward from a missed day)`;
+  s.prompt = targetIdx === 0
+    ? `Apply ${s.dose_kg_ha}kg/ha fertilizer + water today? (includes ${missed}kg/ha carried forward from a missed day)`
+    : s.prompt;
+  clearMissedDose(crop); // now baked into the displayed schedule
+  return schedule;
+}
+
+function markDecision() {
+  const state = loadRewards();
+  const today = todayISO();
+  if (state.lastMarkedDate === today) return; // already marked today, no double-counting
+  state.streak = state.lastMarkedDate === isoDaysAgo(today, 1) ? state.streak + 1 : 1;
+  state.points += 10;
+  state.markedCount = (state.markedCount || 0) + 1;
+  state.lastMarkedDate = today;
+  saveRewards(state);
+  renderTodayDecision(window.__lastScheduleToday__, true);
+  renderRewards(window.__lastIncentive__);
+}
+
+function renderTodayDecision(s0, justMarked) {
+  window.__lastScheduleToday__ = s0;
+  const state = loadRewards();
+  const doneToday = state.lastMarkedDate === todayISO();
+  const el = document.getElementById("todayTask");
+  const confirmed = doneToday
+    ? `<div class="decision-confirmed">${Icon("checkCircle", { size: 15 })} Marked done${justMarked ? " — +10 pts!" : ""} — streak ${state.streak} day${state.streak === 1 ? "" : "s"}</div>`
+    : `<div class="decision-actions">
+        <button class="decision-btn yes" id="markDoneBtn">${Icon("check", { size: 14 })} Did it</button>
+        <button class="decision-btn skip" id="markSkipBtn">${Icon("refresh", { size: 13 })} Not yet</button>
+      </div>`;
+  el.innerHTML = `
+    <div class="today-task">
+      <div class="task-icon ${s0.water ? 'on' : ''}">${Icon("droplet", { size: 18 })}</div>
+      <div class="task-icon ${s0.fertilize ? 'on fert' : ''}">${Icon("leaf", { size: 18 })}</div>
+      <div style="flex:1;">
+        <div class="decision-prompt">${s0.prompt}</div>
+        ${confirmed}
+      </div>
+    </div>`;
+  if (!doneToday) {
+    document.getElementById("markDoneBtn").addEventListener("click", markDecision);
+    document.getElementById("markSkipBtn").addEventListener("click", () => {
+      let msg = "Okay — come back when you have.";
+      if (s0.fertilize && s0.dose_kg_ha > 0) {
+        addMissedDose(currentCrop, s0.dose_kg_ha);
+        msg = `Okay — ${s0.dose_kg_ha}kg/ha not applied. Carried forward onto the next dry day so the plan stays realistic.`;
+      }
+      document.getElementById("todayTask").querySelector(".decision-actions").innerHTML =
+        `<div class="decision-confirmed" style="color:var(--muted)">${msg}</div>`;
+    });
+  }
+}
+
+function renderRewards(incentive) {
+  window.__lastIncentive__ = incentive;
+  const state = loadRewards();
+  const tier = badgeFor(state.points);
+  const progressPct = tier.next ? Math.min(100, Math.round(100 * (state.points - tier.min) / (tier.next - tier.min))) : 100;
+  const nextTxt = tier.next ? `${tier.next - state.points} pts to next tier` : "Top tier reached!";
+  document.getElementById("rewardsArea").innerHTML = `
+    <div class="rewards-top">
+      <div class="rewards-stat">
+        <div class="rs-label">This cycle's savings</div>
+        <div class="rs-value money">฿${(incentive.money_saved_thb || 0).toLocaleString()}</div>
+      </div>
+      <div class="rewards-stat">
+        <div class="rs-label">Streak</div>
+        <div class="rs-value">${state.streak} ${Icon("flame", { size: 17 })}</div>
+      </div>
+      <div class="rewards-stat">
+        <div class="rs-label">Points</div>
+        <div class="rs-value">${state.points} pts</div>
+      </div>
+      <div class="rewards-badge"><span class="${tier.cls}">${Icon(tier.icon, { size: 15 })}</span> ${tier.name}</div>
+    </div>
+    <div class="rewards-progress"><div class="rewards-progress-bar" style="width:${progressPct}%"></div></div>
+    <div class="rewards-note">Savings estimate: ${incentive.wasted_kg_avoided}kg fertilizer avoided from rain washout this cycle (vs. a fixed daily-dose baseline), priced at the Order Supplies catalog's Urea reference rate — illustrative, not a guaranteed real-world figure.
+      Streak &amp; points are tracked locally in this browser only (demo) — they reset if you clear browsing data and don't sync across devices; a real deployment would tie this to a farmer account. ${nextTxt}</div>`;
+}
+
+async function load() {
+  document.getElementById("sideOrderLink").href = `/order?crop=${currentCrop}`;
+  document.getElementById("bottomOrderLink").href = `/order?crop=${currentCrop}`;
+  document.getElementById("mainWrap").classList.add("loading-veil");
+  let d;
+  try {
+    const seed = Math.floor(Math.random() * 100000);
+    const res = await fetch(`/api/dashboard?crop=${currentCrop}&seed=${seed}${locationQueryParams()}`);
+    d = await res.json();
+  } catch (e) {
+    console.error("Failed to load dashboard data:", e);
+    document.getElementById("mainWrap").classList.remove("loading-veil");
+    document.getElementById("fieldStatusText").textContent = "Couldn't reach the server — is app.py still running?";
+    return;
+  }
+  document.getElementById("mainWrap").classList.remove("loading-veil");
+
+  applyMissedWorkCarryForward(d.schedule, currentCrop);
+
+  try {
+    renderField(d);
+  } catch (e) {
+    console.error("3D field render failed (rest of dashboard will still load):", e);
+    document.getElementById("fieldStatusText").textContent = "3D view unavailable (see console) — rest of dashboard still works.";
+  }
+
+  const loc = d.location;
+  document.getElementById("locationStatus").textContent =
+    `Weather for: ${loc.label} (${loc.lat.toFixed(2)}, ${loc.lon.toFixed(2)}) — ${loc.source}`
+    + (currentLocation.type === "geo" && geoAccuracyWarning ? `  ${geoAccuracyWarning}` : "");
+
+  const yf = d.yield_forecast, pr = d.pest_risk;
+  const dayLabels = yf.forecast.map((f, i) => dayLabel(f.date, i));
+
+  try {
+    const ctx = document.getElementById("yieldChart").getContext("2d");
+    if (yieldChart) yieldChart.destroy();
+    yieldChart = new Chart(ctx, {
+      data: {
+        labels: dayLabels,
+        datasets: [
+          { type: "line", label: "Cumulative growth (%)", data: yf.forecast.map(f => f.cumulative_growth_pct),
+            borderColor: "#34c759", backgroundColor: "rgba(52,199,89,0.28)", fill: true, tension: 0.35, pointRadius: 0, yAxisID: "y", order: 2 },
+          { type: "line", label: "Cumulative rainfall (mm)",
+            data: (() => { let c = 0; return d.weather.slice(0, yf.forecast.length).map(w => (c += w.rainfall)); })(),
+            borderColor: "#c8a97e", backgroundColor: "rgba(200,169,126,0.32)", fill: true, tension: 0.35, pointRadius: 0, yAxisID: "y1", order: 3 },
+          { type: "line", label: "Pest/disease risk score", data: pr.forecast.slice(0, yf.forecast.length).map(f => f.risk_score),
+            borderColor: "#ff3b30", backgroundColor: "#ff3b30", fill: false, tension: 0.35, pointRadius: 2, borderWidth: 2, yAxisID: "y2", order: 1 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          y: { type: "linear", position: "left", beginAtZero: true, title: { display: true, text: "growth %", font: { size: 10 } } },
+          y1: { display: false, beginAtZero: true },
+          y2: { type: "linear", position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, title: { display: true, text: "risk score", font: { size: 10 } } },
+        },
+      },
+    });
+  } catch (e) { console.error("Yield chart failed:", e); }
+
+  try {
+    const ctx2 = document.getElementById("growthRateChart").getContext("2d");
+    if (growthRateChart) growthRateChart.destroy();
+    growthRateChart = new Chart(ctx2, {
+      type: "bar",
+      data: { labels: dayLabels, datasets: [{ label: "Daily growth (%)", data: yf.forecast.map(f => f.daily_growth_pct), backgroundColor: "#7fb2ea", borderRadius: 4 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, title: { display: true, text: "% / day", font: { size: 10 } } } } },
+    });
+  } catch (e) { console.error("Growth rate chart failed:", e); }
+
+  try {
+    const ctx3 = document.getElementById("pestChart").getContext("2d");
+    if (pestChart) pestChart.destroy();
+    const riskColor = s => s >= 65 ? "#ff3b30" : s >= 35 ? "#ff9500" : "#34c759";
+    pestChart = new Chart(ctx3, {
+      type: "bar",
+      data: { labels: pr.forecast.map((f, i) => dayLabel(f.date, i)), datasets: [{ label: "Risk score", data: pr.forecast.map(f => f.risk_score), backgroundColor: pr.forecast.map(f => riskColor(f.risk_score)), borderRadius: 4 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: "risk score", font: { size: 10 } } } } },
+    });
+  } catch (e) { console.error("Pest chart failed:", e); }
+
+  const nutrientScore = yf.nutrient_score_pct;
+  document.getElementById("statYield").innerHTML = `
+    <div class="stat-label">Projected Yield</div>
+    <div class="stat-value">${yf.projected_yield_pct}%</div>
+    <div class="stat-delta ${yf.projected_yield_pct >= 75 ? 'good' : yf.projected_yield_pct >= 50 ? 'warn' : 'bad'}">of max potential</div>
+    <div class="stat-note">${yf.cycle_days}-day typical cycle for ${d.crop}</div>`;
+  document.getElementById("statGrowth").innerHTML = `
+    <div class="stat-label">Avg Growth Rate</div>
+    <div class="stat-value">${yf.avg_daily_growth_pct}%</div>
+    <div class="stat-delta good">per day</div>
+    <div class="stat-note">trained model — see data sources below</div>`;
+  document.getElementById("statPest").innerHTML = `
+    <div class="stat-label">Pest / Disease Risk</div>
+    <div class="stat-value">${pr.overall_level.charAt(0).toUpperCase() + pr.overall_level.slice(1)}</div>
+    <div class="stat-delta ${pr.overall_level === 'low' ? 'good' : pr.overall_level === 'moderate' ? 'warn' : 'bad'}">score ${pr.overall_score}/100</div>
+    <div class="stat-note">trained model — no physical pest camera built</div>`;
+  document.getElementById("statHealth").innerHTML = `
+    <div class="stat-label">Soil Health Score</div>
+    <div class="stat-value">${nutrientScore}%</div>
+    <div class="stat-delta ${nutrientScore >= 80 ? 'good' : nutrientScore >= 50 ? 'warn' : 'bad'}">NPK + pH vs. target</div>
+    <div class="stat-note">from live soil reading</div>`;
+
+  const action = d.recommendation.action;
+  const emoji = Icon(action === "apply" ? "checkCircle" : action === "wait" ? "cloudRain" : "target", { size: 26 });
+  const title = action === "apply" ? "Apply fertilizer now" : action === "wait" ? "Wait — rain incoming" : "Hold — soil is sufficient";
+  document.getElementById("decisionWidget").className = `card widget decision wide ${action}`;
+  document.getElementById("recArea").innerHTML = `
+    <div class="decision-body" id="decisionToggle">
+      <div class="emoji">${emoji}</div>
+      <div>
+        <div class="title ${action}">${title}</div>
+        <div class="sub">${d.recommendation.reason[0] || ""}</div>
+        <ul class="reasons" id="reasonsList">${d.recommendation.reason.map(r => `<li>${r}</li>`).join("")}</ul>
+        <div class="tap-hint" id="reasonsHint">Tap for full reasoning ▾</div>
+      </div>
+    </div>`;
+  document.getElementById("decisionToggle").addEventListener("click", () => {
+    const list = document.getElementById("reasonsList");
+    const hint = document.getElementById("reasonsHint");
+    const open = list.classList.toggle("open");
+    hint.textContent = open ? "Hide reasoning ▴" : "Tap for full reasoning ▾";
+  });
+
+  const ringRow = document.getElementById("ringRow");
+  const items = [
+    { label: "N", val: d.sensor.N, target: d.target.N, unit: "" },
+    { label: "P", val: d.sensor.P, target: d.target.P, unit: "" },
+    { label: "K", val: d.sensor.K, target: d.target.K, unit: "" },
+    { label: "Moist", val: d.sensor.soil_moisture, target: 100, unit: "%" },
+  ];
+  ringRow.innerHTML = items.map(it => {
+    const pct = Math.max(0, Math.min(1, it.val / it.target));
+    const r = 19, c = 2 * Math.PI * r;
+    const offset = c * (1 - pct);
+    const color = pct >= 0.9 ? "#34c759" : pct >= 0.6 ? "#9ccc3f" : pct >= 0.35 ? "#ff9500" : "#ff3b30";
+    return `<div class="ring-item">
+      <svg viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="${r}" fill="none" stroke="#e4ecea" stroke-width="6"/>
+        <circle cx="24" cy="24" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${offset}" transform="rotate(-90 24 24)"/>
+        <text x="24" y="28" text-anchor="middle" font-size="13" font-weight="700" fill="#16292a">${Math.round(pct*100)}%</text>
+      </svg>
+      <div class="lbl">${it.label}</div>
+    </div>`;
+  }).join("");
+
+  const today = d.weather[0];
+  document.getElementById("weatherToday").innerHTML = `
+    <div class="weather-today">
+      <div class="big-emoji">${weatherEmoji(today.rainfall)}</div>
+      <div><div class="t">${Math.round(today.temp)}°C</div><div class="r">${today.rainfall}mm rain</div></div>
+    </div>
+    <div class="weather-mini-row">
+      ${d.weather.slice(1, 4).map((w, i) => `
+        <div class="wmini"><div class="d">${dayLabel(w.date, i + 1)}</div><div class="e">${weatherEmoji(w.rainfall)}</div><div class="t2">${Math.round(w.temp)}°</div></div>`).join("")}
+    </div>`;
+
+  document.getElementById("weatherScroll").innerHTML = d.weather.map((w, i) => `
+    <div class="wday"><div class="d">${dayLabel(w.date, i)}</div><div class="emoji">${weatherEmoji(w.rainfall)}</div><div class="t">${Math.round(w.temp)}°</div><div class="r">${w.rainfall}mm</div></div>`).join("");
+
+  const s0 = d.schedule[0];
+  renderTodayDecision(s0);
+
+  document.getElementById("taskList").innerHTML = d.schedule.map((s, i) => {
+    const waterIcon = `<div class="task-icon ${s.water ? 'on' : ''}">${Icon("droplet", { size: 16 })}</div>`;
+    const fertIcon = `<div class="task-icon ${s.fertilize ? 'on fert' : ''}">${Icon("leaf", { size: 16 })}</div>`;
+    return `<div class="task-row ${i === 0 ? 'today' : ''}">
+      <div class="day-lbl">${dayLabel(s.date, i)}</div><div class="icons">${waterIcon}${fertIcon}</div><div class="task-note">${i === 0 ? s.prompt : s.note}</div>
+    </div>`;
+  }).join("");
+
+  renderRewards(d.incentive);
+
+  const lp = d.line_push;
+  const lpBadge = lp.status === "sent" ? '<span class="badge-live">● SENT</span>'
+    : lp.status === "failed" ? '<span class="badge-fail">● FAILED</span>'
+    : '<span class="badge-sim">● PREVIEW</span>';
+  document.getElementById("lineArea").innerHTML = `
+    <div class="line-status">${lpBadge}</div>
+    <div class="line-preview">${lp.message.replace(/</g, "&lt;")}</div>`;
+
+  try {
+    const ctx = document.getElementById("scheduleChart").getContext("2d");
+    if (scheduleChart) scheduleChart.destroy();
+    scheduleChart = new Chart(ctx, {
+      data: {
+        labels: d.schedule.map((s, i) => dayLabel(s.date, i)),
+        datasets: [
+          { type: "bar", label: "Fertilizer dose (kg/ha)", data: d.schedule.map(s => s.dose_kg_ha), backgroundColor: "#34c759", borderRadius: 4, yAxisID: "y", order: 2 },
+          { type: "line", label: "Rainfall (mm)", data: d.schedule.map(s => s.rainfall), borderColor: "#2f8fd0", backgroundColor: "#2f8fd0", tension: 0.35, pointRadius: 3, yAxisID: "y1", order: 1 },
+        ],
+      },
+      options: {
+        responsive: true, interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          y: { type: "linear", position: "left", title: { display: true, text: "kg/ha", font: { size: 10 } }, beginAtZero: true },
+          y1: { type: "linear", position: "right", title: { display: true, text: "mm", font: { size: 10 } }, beginAtZero: true, grid: { drawOnChartArea: false } },
+        },
+      },
+    });
+  } catch (e) { console.error("Schedule chart failed to render:", e); }
+
+  const isLive = d.weather_source.startsWith("NASA POWER API");
+  const climateLive = d.climate_trend.source.startsWith("NASA POWER API");
+  const dataRows = d.data_provenance.n_rows || 0;
+  const dataSources = (d.data_provenance.sources || []).join("<br>");
+  document.getElementById("provenanceBody").innerHTML = `
+    <div class="prov-line"><b>Weather:</b> <span class="${isLive ? 'badge-live' : 'badge-sim'}">${isLive ? '● LIVE' : '● SIMULATED'}</span> — ${d.weather_source}
+      ${d.weather_request_url ? `<br><a href="${d.weather_request_url}" target="_blank">${d.weather_request_url}</a>` : ""}</div>
+    <div class="prov-line"><b>Climate trend:</b> <span class="${climateLive ? 'badge-live' : 'badge-sim'}">${climateLive ? '● LIVE' : '● UNAVAILABLE'}</span> — ${d.climate_trend.source}
+      ${climateLive ? `<br>This month's avg over past ${d.climate_trend.years_used} years: ${d.climate_trend.avg_temp_this_month_over_years}°C, ${d.climate_trend.avg_rainfall_this_month_over_years}mm` : ""}</div>
+    <div class="prov-line"><b>Soil sensor:</b> <span class="badge-sim">● SIMULATED</span> — ${d.sensor_source}</div>
+    <div class="prov-line"><b>LINE push notification:</b> <span class="${d.line_push.status === 'sent' ? 'badge-live' : d.line_push.status === 'failed' ? 'badge-fail' : 'badge-sim'}">● ${d.line_push.status.toUpperCase().replace('_',' ')}</span> — ${d.line_push.source}</div>
+    <div class="prov-line"><b>Yield growth forecast:</b> <span class="badge-live">● TRAINED MODEL</span> — ${d.yield_forecast.source}</div>
+    <div class="prov-line"><b>Satellite NDVI:</b> <span class="${d.ndvi.available ? 'badge-live' : 'badge-sim'}">${d.ndvi.available ? '● LIVE SATELLITE' : '● UNAVAILABLE'}</span> — ${d.ndvi.source}</div>
+    <div class="prov-line"><b>Pest/disease risk:</b> <span class="badge-live">● TRAINED MODEL</span> — ${d.pest_risk.source}</div>
+    <div class="prov-line"><b>Photo pest check:</b> <span class="badge-sim">● HEURISTIC</span> — real analysis of a real uploaded photo, but not a trained classifier (see the Photo Pest / Disease Check card above for details).</div>
+    <div class="prov-line"><b>Rewards &amp; savings:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — money-saved figure is a derived comparison against a naive baseline schedule (${d.incentive.method}); streak/points are tracked in this browser's local storage only, not a real account system.</div>
+    <div class="prov-line"><b>Training data for "${d.crop}":</b> ${dataRows} rows<br>${dataSources || 'unknown'}</div>
+  `;
+
+  const ndvi = d.ndvi;
+  const ndviArea = document.getElementById("ndviArea");
+  if (ndvi.available) {
+    const trendTxt = ndvi.trend === null || ndvi.trend === undefined ? ""
+      : ndvi.trend > 0 ? `<span class="ndvi-trend" style="color:var(--green-dark)">▲ +${ndvi.trend}</span>`
+      : ndvi.trend < 0 ? `<span class="ndvi-trend" style="color:var(--red)">▼ ${ndvi.trend}</span>`
+      : `<span class="ndvi-trend" style="color:var(--muted)">— flat</span>`;
+    ndviArea.innerHTML = `
+      <div class="ndvi-value-row"><span class="ndvi-num">${ndvi.ndvi}</span>${trendTxt}</div>
+      <div class="ndvi-vigor">${ndvi.vigor_label}</div>
+      <div class="ndvi-meta">MODIS Terra composite ${ndvi.composite_date}${ndvi.prior_composite_date ? ` (vs. ${ndvi.prior_composite_date})` : ""}<br>
+        <a href="${ndvi.url}" target="_blank">source data</a></div>`;
+  } else {
+    ndviArea.innerHTML = `<div class="ndvi-unavailable">No real satellite scene available for this location/date right now.<br>${ndvi.source}</div>`;
+  }
+}
+
+document.getElementById("refreshBtn").addEventListener("click", load);
+document.getElementById("cropSelect").addEventListener("change", (e) => { currentCrop = e.target.value; load(); });
+document.getElementById("locationSelect").addEventListener("change", (e) => {
+  currentLocation = { type: "preset", key: e.target.value };
+  geoAccuracyWarning = "";
+  load();
+});
+document.getElementById("geoBtn").addEventListener("click", () => {
+  const btn = document.getElementById("geoBtn");
+  if (!navigator.geolocation) {
+    document.getElementById("locationStatus").textContent = "Geolocation isn't supported in this browser — pick a location from the dropdown instead.";
+    return;
+  }
+  btn.innerHTML = `${Icon("pin", { size: 13 })} Locating…`;
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const lat = pos.coords.latitude, lon = pos.coords.longitude, accuracy = pos.coords.accuracy;
+      let label = `Your location (${lat.toFixed(3)}, ${lon.toFixed(3)})`;
+      try {
+        const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&addressdetails=1`, { headers: { "Accept-Language": "en" } });
+        const geoJson = await geoRes.json();
+        const addr = geoJson.address || {};
+        const place = addr.city || addr.town || addr.county || addr.state || geoJson.display_name;
+        if (place) label = place;
+      } catch (e) { console.warn("Reverse geocoding failed:", e); }
+
+      currentLocation = { type: "geo", lat, lon, label };
+      btn.innerHTML = `${Icon("pin", { size: 13 })} My location`;
+
+      const select = document.getElementById("locationSelect");
+      let geoOption = select.querySelector('option[value="__geo__"]');
+      if (!geoOption) {
+        geoOption = document.createElement("option");
+        geoOption.value = "__geo__";
+        select.insertBefore(geoOption, select.firstChild);
+      }
+      geoOption.textContent = `${label} (your location)`;
+      select.value = "__geo__";
+      refreshCustomSelect(select);
+
+      geoAccuracyWarning = (accuracy && accuracy > 20000)
+        ? `Location accuracy is low (~${Math.round(accuracy / 1000)}km) — this device is likely using Wi-Fi/IP-based location, not GPS, so it can land in the wrong city. If this isn't your real city, use the dropdown instead, or try from a phone with GPS enabled.`
+        : "";
+      load();
+    },
+    (err) => {
+      console.error("Geolocation failed:", err);
+      btn.innerHTML = `${Icon("pin", { size: 13 })} My location`;
+      document.getElementById("locationStatus").textContent = "Couldn't get your location (permission denied or unavailable) — pick a province from the dropdown instead.";
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
+});
+document.getElementById("expandFieldBtn").addEventListener("click", (e) => {
+  const expanded = canvasWrap.classList.toggle("expanded");
+  const btn = e.currentTarget;
+  btn.innerHTML = expanded
+    ? `${Icon("collapse", { size: 12 })} Collapse`
+    : `${Icon("expand", { size: 12 })} Expand`;
+  setTimeout(onResize, 260);
+});
+
+document.getElementById("pestPhotoInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  const resultEl = document.getElementById("pestPhotoResult");
+  const previewEl = document.getElementById("pestPhotoPreview");
+  const nameEl = document.getElementById("pestPhotoFileName");
+  if (!file) return;
+
+  nameEl.textContent = file.name;
+  previewEl.src = URL.createObjectURL(file);
+  previewEl.style.display = "block";
+  resultEl.innerHTML = `<div class="pest-photo-hint">Analyzing photo…</div>`;
+
+  try {
+    const formData = new FormData();
+    formData.append("photo", file);
+    const res = await fetch("/api/identify-pest", { method: "POST", body: formData });
+    const j = await res.json();
+    if (!j.ok) {
+      resultEl.innerHTML = `<div class="pest-photo-error">${Icon("alertTriangle", { size: 14 })} ${j.error || "Analysis failed."}</div>`;
+      return;
+    }
+    resultEl.innerHTML = `
+      <div class="pest-result-card level-${j.level}">
+        <div><b>Leaf stress score: ${j.stress_score}/100</b> — <span style="text-transform:capitalize">${j.level}</span></div>
+        <div class="pest-result-bars">
+          <span style="width:${j.green_pct}%; background:#34c759;" title="Green ${j.green_pct}%"></span>
+          <span style="width:${j.yellow_pct}%; background:#ff9500;" title="Yellow ${j.yellow_pct}%"></span>
+          <span style="width:${j.brown_pct}%; background:#a15c00;" title="Brown ${j.brown_pct}%"></span>
+        </div>
+        <div class="pest-result-note">${j.note}</div>
+        <div class="pest-result-source"><span class="dot" style="background:#34c759"></span> Green ${j.green_pct}% · <span class="dot" style="background:#ff9500"></span> Yellow ${j.yellow_pct}% · <span class="dot" style="background:#a15c00"></span> Brown ${j.brown_pct}% (${j.plant_pixels_analyzed} leaf pixels analyzed)<br>${j.source}</div>
+      </div>`;
+  } catch (err) {
+    console.error("Pest photo analysis failed:", err);
+    resultEl.innerHTML = `<div class="pest-photo-error">${Icon("alertTriangle", { size: 14 })} Couldn't reach the server — is app.py still running?</div>`;
+  }
+});
+
+try {
+  initScene();
+} catch (e) {
+  console.error("3D field failed to load:", e);
+  document.getElementById("fieldStatusText").textContent = "3D view unavailable (see browser console) — dashboard still works below.";
+  document.querySelector(".field-canvas-wrap").style.display = "none";
+}
+load();
+</script>
+{% endblock %}

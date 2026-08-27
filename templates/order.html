@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Smart Farm — Order Supplies{% endblock %}
+
+{% block greeting_title %}Order Supplies{% endblock %}
+{% block greeting_sub %}Fertilizer &amp; tools — demo storefront{% endblock %}
+
+{% block content %}
+  <div class="banner">
+    ⓘ Demo catalog — prices are illustrative Thailand market reference prices, not a live supplier feed. Checkout below is a
+    mock confirmation only; no real payment is processed and no real supplier is contacted.
+  </div>
+
+  <div class="card reco-card" id="recoCard" style="display:none;">
+    <h3><span class="hicon" data-icon="target" data-size="15"></span> Recommended for your <span id="recoCrop"></span>'s current gap</h3>
+    <div class="reco-chips" id="recoChips"></div>
+  </div>
+
+  <div class="filter-tabs">
+    <button class="filter-tab active" data-filter="all">All</button>
+    <button class="filter-tab" data-filter="fertilizer">Fertilizer</button>
+    <button class="filter-tab" data-filter="tool">Tools</button>
+  </div>
+
+  <div class="product-grid" id="productGrid">
+    {% for p in products %}
+    <div class="card product-card" data-category="{{ p.category }}" data-id="{{ p.id }}">
+      <div class="p-icon" data-icon="{{ p.icon }}" data-size="26"></div>
+      <div class="p-name">{{ p.name }}</div>
+      <div class="p-brand">{{ p.brand }}</div>
+      <div class="p-desc">{{ p.desc }}</div>
+      <div class="p-price-row">
+        <div class="p-price">฿{{ "{:,}".format(p.price_thb) }}</div>
+        <div class="p-unit">{{ p.unit }}</div>
+      </div>
+      <div class="qty-row">
+        <button class="qty-btn" data-action="dec">−</button>
+        <div class="qty-val" data-qty="0">0</div>
+        <button class="qty-btn" data-action="inc">+</button>
+      </div>
+      <button class="add-btn" data-price="{{ p.price_thb }}" data-name="{{ p.name }}">Add to cart</button>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="cart-bar" id="cartBar">
+    <div class="cart-info" id="cartInfo">0 items — ฿0</div>
+    <button id="checkoutBtn">Place Order (Demo)</button>
+  </div>
+
+  <div class="modal-veil" id="modalVeil">
+    <div class="modal-card">
+      <div class="m-emoji"><span data-icon="checkCircle" data-size="42"></span></div>
+      <h3>Order confirmed (demo)</h3>
+      <p id="modalBody"></p>
+      <button class="m-close" id="modalClose">Done</button>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_style %}
+  .reco-card { background: linear-gradient(135deg,#e7f3e9,#ffffff); }
+  .reco-card h3 { color: var(--green-dark); }
+  .reco-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .reco-chip {
+    background: #ffffff; border-radius: 100px; padding: 7px 13px; font-size: 12.5px; font-weight: 700;
+    box-shadow: var(--shadow-card); cursor: pointer; border: 1px solid #cfe6d2;
+  }
+
+  .filter-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .filter-tab {
+    border: none; background: var(--card); color: var(--text); font-weight: 700; font-size: 13px;
+    padding: 10px 18px; border-radius: 100px; cursor: pointer; box-shadow: var(--shadow-card);
+  }
+  .filter-tab.active { background: var(--accent); color: #fff; }
+
+  .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr)); gap: 14px; margin-bottom: 90px; }
+  .product-card { display: flex; flex-direction: column; margin-bottom: 0; padding: 16px; }
+  .product-card .p-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+  .product-card .p-name { font-size: 14.5px; font-weight: 700; margin-bottom: 2px; color: var(--text); }
+  .product-card .p-brand { font-size: 10.5px; color: var(--muted); margin-bottom: 8px; }
+  .product-card .p-desc { font-size: 12px; color: #34433f; line-height: 1.45; flex: 1; margin-bottom: 12px; }
+  .product-card .p-price-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  .product-card .p-price { font-size: 17px; font-weight: 800; color: var(--text); }
+  .product-card .p-unit { font-size: 10.5px; color: var(--muted); }
+  .qty-row { display: flex; align-items: center; gap: 8px; }
+  .qty-btn {
+    width: 32px; height: 32px; border-radius: 10px; border: none; background: var(--accent-soft); color: var(--accent-dark);
+    font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .qty-val { flex: 1; text-align: center; font-weight: 700; font-size: 14px; }
+  .add-btn {
+    margin-top: 10px; border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px;
+    padding: 10px; border-radius: 12px; cursor: pointer;
+  }
+  .add-btn.added { background: var(--green-dark); }
+
+  .cart-bar {
+    position: fixed; left: 24px; right: 24px; bottom: 20px; z-index: 45;
+    background: var(--text); color: #fff; border-radius: 100px; padding: 13px 20px;
+    display: none; align-items: center; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap; box-shadow: 0 12px 28px rgba(0,0,0,0.25);
+    max-width: 1100px; margin: 0 auto;
+  }
+  .cart-bar.show { display: flex; }
+  .cart-bar .cart-info { font-size: 13.5px; font-weight: 700; min-width: 0; overflow-wrap: break-word; }
+  .cart-bar button { border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; padding: 9px 18px; border-radius: 100px; cursor: pointer; flex-shrink: 0; white-space: nowrap; }
+
+  @media (max-width: 420px) {
+    .cart-bar { border-radius: var(--radius); justify-content: center; text-align: center; }
+  }
+
+  @media (max-width: 860px) {
+    .cart-bar { left: 12px; right: 12px; bottom: 84px; }
+    .product-grid { margin-bottom: 20px; }
+  }
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const PRODUCT_NAMES = {
+  {% for p in products %}"{{ p.id }}": "{{ p.name }}"{% if not loop.last %},{% endif %}
+  {% endfor %}
+};
+const cart = {};
+
+function refreshCartBar() {
+  const items = Object.values(cart).filter(i => i.qty > 0);
+  const bar = document.getElementById("cartBar");
+  if (!items.length) { bar.classList.remove("show"); return; }
+  const count = items.reduce((s, i) => s + i.qty, 0);
+  const total = items.reduce((s, i) => s + i.qty * i.price, 0);
+  document.getElementById("cartInfo").textContent = `${count} item${count > 1 ? "s" : ""} — ฿${total.toLocaleString()}`;
+  bar.classList.add("show");
+}
+
+document.querySelectorAll(".product-card").forEach(card => {
+  const id = card.dataset.id;
+  const qtyEl = card.querySelector(".qty-val");
+  const addBtn = card.querySelector(".add-btn");
+  const price = parseInt(addBtn.dataset.price, 10);
+  const name = addBtn.dataset.name;
+
+  card.querySelector('[data-action="inc"]').addEventListener("click", () => {
+    qtyEl.dataset.qty = parseInt(qtyEl.dataset.qty, 10) + 1;
+    qtyEl.textContent = qtyEl.dataset.qty;
+  });
+  card.querySelector('[data-action="dec"]').addEventListener("click", () => {
+    qtyEl.dataset.qty = Math.max(0, parseInt(qtyEl.dataset.qty, 10) - 1);
+    qtyEl.textContent = qtyEl.dataset.qty;
+  });
+  addBtn.addEventListener("click", () => {
+    const qty = Math.max(1, parseInt(qtyEl.dataset.qty, 10));
+    cart[id] = { name, price, qty };
+    addBtn.innerHTML = `${Icon("check", { size: 13 })} Added`;
+    addBtn.classList.add("added");
+    setTimeout(() => { addBtn.textContent = "Add to cart"; addBtn.classList.remove("added"); }, 1200);
+    refreshCartBar();
+  });
+});
+
+document.querySelectorAll(".filter-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".filter-tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    const f = tab.dataset.filter;
+    document.querySelectorAll(".product-card").forEach(c => {
+      c.style.display = (f === "all" || c.dataset.category === f) ? "" : "none";
+    });
+  });
+});
+
+document.getElementById("checkoutBtn").addEventListener("click", async () => {
+  const items = Object.entries(cart).filter(([, i]) => i.qty > 0).map(([id, i]) => ({ product_id: id, price_thb: i.price, qty: i.qty }));
+  if (!items.length) return;
+  try {
+    const res = await fetch("/api/place-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+    const j = await res.json();
+    document.getElementById("modalBody").textContent = `Order ${j.order_id} — total ฿${j.total_thb.toLocaleString()}. ${j.est_delivery}. ${j.note}`;
+    document.getElementById("modalVeil").classList.add("show");
+    Object.keys(cart).forEach(k => delete cart[k]);
+    document.querySelectorAll(".qty-val").forEach(q => { q.dataset.qty = 0; q.textContent = "0"; });
+    refreshCartBar();
+  } catch (e) { console.error("Order failed:", e); }
+});
+document.getElementById("modalClose").addEventListener("click", () => document.getElementById("modalVeil").classList.remove("show"));
+
+(async () => {
+  const params = new URLSearchParams(window.location.search);
+  const crop = params.get("crop");
+  if (!crop) return;
+  try {
+    const res = await fetch(`/api/recommended-products?crop=${crop}`);
+    const j = await res.json();
+    if (!j.recommended_product_ids || !j.recommended_product_ids.length) return;
+    document.getElementById("recoCrop").textContent = crop.charAt(0).toUpperCase() + crop.slice(1);
+    document.getElementById("recoChips").innerHTML = j.recommended_product_ids.map(id =>
+      `<span class="reco-chip" data-scroll-to="${id}">${PRODUCT_NAMES[id] || id}</span>`).join("");
+    document.getElementById("recoCard").style.display = "block";
+    document.querySelectorAll("[data-scroll-to]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const card = document.querySelector(`.product-card[data-id="${chip.dataset.scrollTo}"]`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+  } catch (e) { console.error("Failed to load recommended products:", e); }
+})();
+</script>
+{% endblock %}

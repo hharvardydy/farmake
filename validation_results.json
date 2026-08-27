@@ -1,0 +1,135 @@
+{
+  "generated_at_utc": "2026-08-27T14:32:25.939808Z",
+  "n_runs": 2640,
+  "n_crops": 11,
+  "n_locations": 12,
+  "seeds_per_crop_location": 20,
+  "weather_modes_used": [
+    "LIVE"
+  ],
+  "decision_consistency": {
+    "n_checked": 2640,
+    "n_failures": 0,
+    "pass_rate_pct": 100.0,
+    "failures_sample": []
+  },
+  "action_distribution": {
+    "apply": 2198,
+    "wait": 439,
+    "hold": 3
+  },
+  "aggregate": {
+    "wasted_kg_avoided": {
+      "mean": 9.5,
+      "median": 7.1,
+      "min": 0.0,
+      "max": 57.2,
+      "stdev": 9.01
+    },
+    "money_saved_thb": {
+      "mean": 197.59,
+      "median": 147.0,
+      "min": 0,
+      "max": 1190,
+      "stdev": 187.39
+    },
+    "projected_yield_pct": {
+      "mean": 46.03,
+      "median": 46.5,
+      "min": 29.0,
+      "max": 57.7,
+      "stdev": 5.26
+    },
+    "pest_overall_score": {
+      "mean": 70.12,
+      "median": 67.7,
+      "min": 59.6,
+      "max": 83.6,
+      "stdev": 8.25
+    }
+  },
+  "per_crop": {
+    "banana": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 255.2,
+      "avg_projected_yield_pct": 43.9,
+      "avg_pest_score": 70.1
+    },
+    "cassava": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 141.7,
+      "avg_projected_yield_pct": 42.8,
+      "avg_pest_score": 70.1
+    },
+    "coconut": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 82.0,
+      "avg_projected_yield_pct": 45.3,
+      "avg_pest_score": 70.1
+    },
+    "coffee": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 255.4,
+      "avg_projected_yield_pct": 42.6,
+      "avg_pest_score": 70.1
+    },
+    "corn": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 182.6,
+      "avg_projected_yield_pct": 43.2,
+      "avg_pest_score": 70.1
+    },
+    "durian": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 206.6,
+      "avg_projected_yield_pct": 48.0,
+      "avg_pest_score": 70.1
+    },
+    "longan": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 189.5,
+      "avg_projected_yield_pct": 52.2,
+      "avg_pest_score": 70.1
+    },
+    "mango": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 119.0,
+      "avg_projected_yield_pct": 42.5,
+      "avg_pest_score": 70.1
+    },
+    "mangosteen": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 172.6,
+      "avg_projected_yield_pct": 52.1,
+      "avg_pest_score": 70.1
+    },
+    "rice": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 194.1,
+      "avg_projected_yield_pct": 44.6,
+      "avg_pest_score": 70.1
+    },
+    "sugarcane": {
+      "n_runs": 240,
+      "avg_money_saved_thb": 374.6,
+      "avg_projected_yield_pct": 49.1,
+      "avg_pest_score": 70.1
+    }
+  },
+  "model_evidence": {
+    "yield_model_r2": 0.6456,
+    "yield_model_rows": 6000,
+    "pest_model_r2": 0.9378,
+    "pest_model_rows": 6000,
+    "crop_classifier_holdout_accuracy": 0.919,
+    "crop_classifier_test_rows": 420,
+    "crop_classifier_data_note": "Real Kaggle-mirror data blended in for: banana, coconut, coffee, corn, mango, rice. Still synthetic reference-range data for: cassava, durian, longan, mangosteen, sugarcane (no public dataset exists for these Thailand-specific crops). See data_provenance.json.",
+    "crop_classifier_has_real_data": true
+  },
+  "limitations": [
+    "Decision-logic consistency and fertilizer-waste-avoidance numbers are real, computed from the app's actual code across this simulation's runs -- not hand-picked or invented.",
+    "Yield-growth and pest-risk model R^2 figures are real holdout metrics from actual scikit-learn training runs -- but the TRAINING LABELS those models learned from are synthetic (domain-formula generated), not measured field outcomes, since no public dataset of that exists for these Thailand-specific crops. A high R^2 here means the model fits the synthetic formula well, not that it matches real-world yield/pest outcomes.",
+    "Crop-classifier accuracy is real holdout accuracy on the crop-recommendation dataset -- but check the 'Trained-Model Evidence' card above for whether any of that data is real Kaggle-mirror data yet, or still 100% synthetic reference-range data (this is read live from data_provenance.json, not assumed).",
+    "This simulation validates that the SOFTWARE behaves correctly and consistently at scale, and quantifies the fertilizer-waste-avoidance benefit of rain-aware scheduling (a real, verifiable property of the scheduling logic itself) -- it is not a substitute for real-field agronomic trials."
+  ]
+}

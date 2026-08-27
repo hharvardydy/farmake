@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Smart Farm — Fully Managed Plot{% endblock %}
+
+{% block greeting_title %}Fully Managed Plot{% endblock %}
+{% block greeting_sub %}We handle planting, watering, fertilizing, and harvest — you just get the tax cut and the check{% endblock %}
+
+{% block header_extra %}
+  <div class="pill-select">
+    <span class="p-icon" data-icon="palmTree" data-size="16"></span>
+    <select id="cropSelect">
+      {% for c in urban_crops %}
+      <option value="{{ c }}">{{ c | capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="pill-select">
+    <span class="p-icon" data-icon="ruler" data-size="16"></span>
+    <input type="number" id="raiInput" value="1" min="0.1" step="0.1" style="border:none; background:transparent; font-size:13.5px; font-weight:700; color:var(--text); width:64px;">
+    <span style="font-size:12px; color:var(--muted); font-weight:600;">rai</span>
+  </div>
+  <div class="pill-select">
+    <span class="p-icon" data-icon="pin" data-size="16"></span>
+    <select id="locationSelect">
+      {% for key, loc in locations.items() %}
+      <option value="{{ key }}" {% if key == default_location %}selected{% endif %}>{{ loc.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="round-btn" id="refreshBtn" title="Recompute"><span data-icon="refresh" data-size="17"></span></button>
+{% endblock %}
+
+{% block content %}
+<div id="mainWrap">
+
+  <div class="banner">
+    ⓘ "Fully Managed" means the platform auto-dispatches every physical step through the same Hire Services
+    marketplace used elsewhere in this app — planting, an irrigation-system install, ongoing fertilizing/care
+    visits, and harvest — then projects the sale of the crop. You never see a task list; you see a P&amp;L. This
+    is a DEMO of the orchestration logic: no real crew is booked and no real produce is sold. SmartFarm takes a
+    {{ platform_fee_pct }}% platform fee on tax savings + crop revenue for running it. Not legal or tax advice.
+  </div>
+
+  <div class="card" id="taxCard">
+    <h3><span class="hicon" data-icon="coins" data-size="15"></span> Plot Value &amp; Tax Status</h3>
+    <div class="tax-inputs">
+      <label>Assessed land value (THB)
+        <input type="number" id="assessedValueInput" placeholder="e.g. 80000000" min="0" step="1000000">
+      </label>
+      <label>Years already left vacant/unused
+        <input type="number" id="yearsVacantInput" value="0" min="0" step="1">
+      </label>
+      <button class="text-btn" id="calcBtn">Calculate</button>
+    </div>
+    <div id="taxNote" class="tax-empty-state"></div>
+  </div>
+
+  <div class="card widget wide" id="plnCard">
+    <h3><span class="hicon" data-icon="chart" data-size="15"></span> Your Managed Plan — Financial Summary</h3>
+    <div id="plnArea"></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="bot" data-size="15"></span> Auto-Dispatch Log</h3>
+    <div id="logTotals"></div>
+    <div id="eventLog"></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="target" data-size="15"></span> Inspection Readiness</h3>
+    <div id="readinessArea"></div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_style %}
+  .tax-inputs { display:flex; align-items:flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tax-inputs label { display:flex; flex-direction:column; gap:5px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .tax-inputs input {
+    border: none; background: var(--accent-soft); font-size: 14px; font-weight: 700; color: var(--text);
+    padding: 10px 12px; border-radius: 12px; width: 190px; max-width: 100%;
+  }
+  .tax-empty-state { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+
+  .pln-tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 14px; margin-bottom: 16px; }
+  .pln-tile { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 14px 16px; }
+  .pln-tile .pt-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
+  .pln-tile .pt-value { font-size: 18px; font-weight: 800; color: var(--text); }
+  .pln-tile .pt-value.money { color: var(--green-dark); }
+  .pln-tile .pt-value.cost { color: var(--red); }
+  .pln-banners { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .pln-banners { grid-template-columns: 1fr; } }
+  .pln-banner {
+    background: linear-gradient(135deg,#2f6b3f,#3d7a48); color: #fff; border-radius: var(--radius-sm); padding: 16px 18px;
+  }
+  .pln-banner.year1 { background: linear-gradient(135deg,#7a5c1f,#a1791f); }
+  .pln-banner .pb-label { font-size: 12px; font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .03em; }
+  .pln-banner .pb-value { font-size: 26px; font-weight: 800; margin-top: 4px; }
+  .pln-banner .pb-sub { font-size: 11.5px; opacity: .85; margin-top: 6px; line-height: 1.5; }
+
+  .event-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--border); }
+  .event-row:last-child { border-bottom: none; }
+  .event-icon { width: 36px; height: 36px; border-radius: 10px; display:flex; align-items:center; justify-content:center; font-size: 17px; background: var(--accent-soft); flex-shrink: 0; }
+  .event-icon.sale { background: #e7f3e9; }
+  .event-body { flex: 1; min-width: 0; }
+  .event-title { font-size: 13.5px; font-weight: 700; color: var(--text); }
+  .event-note { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
+  .event-cost { font-size: 14px; font-weight: 800; color: var(--text); white-space: nowrap; flex-shrink: 0; }
+  .event-cost.income { color: var(--green-dark); }
+  .event-date { font-size: 10.5px; color: var(--muted); }
+
+  .readiness-badge { display:inline-block; padding: 4px 12px; border-radius: 100px; font-size: 12.5px; font-weight: 700; margin-top: 6px; }
+  .readiness-badge.likely_pass { background: #e7f3e9; color: var(--green-dark); }
+  .readiness-badge.borderline { background: #fff6e6; color: var(--orange-dark); }
+  .readiness-badge.at_risk { background: #fdeceb; color: var(--red); }
+
+  .pln-source { font-size: 11px; color: var(--muted); margin-top: 14px; line-height: 1.6; }
+
+  .log-totals { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin-bottom: 4px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .log-totals .lt-tile { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 12px 14px; }
+  .log-totals .lt-tile.net { background: linear-gradient(135deg,#2f6b3f,#3d7a48); }
+  .log-totals .lt-tile.net.negative { background: linear-gradient(135deg,#7a2a20,#a1381f); }
+  .log-totals .lt-label { font-size: 10.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
+  .log-totals .lt-tile.net .lt-label { color: rgba(255,255,255,0.85); }
+  .log-totals .lt-value { font-size: 17px; font-weight: 800; color: var(--text); }
+  .log-totals .lt-value.cost { color: var(--red); }
+  .log-totals .lt-value.income { color: var(--green-dark); }
+  .log-totals .lt-tile.net .lt-value { color: #fff; }
+  .log-totals-note { font-size: 11px; color: var(--muted); margin: 10px 0 16px; line-height: 1.6; grid-column: 1 / -1; }
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+enhanceSelect(document.getElementById("cropSelect"));
+enhanceSelect(document.getElementById("locationSelect"));
+let currentCrop = document.getElementById("cropSelect").value;
+let currentRai = parseFloat(document.getElementById("raiInput").value) || 1;
+let currentLocation = document.getElementById("locationSelect").value;
+
+function fmtTHB(n) { return "฿" + Math.round(n).toLocaleString(); }
+function dayLabel(dateStr) {
+  if (!dateStr) return "One-time";
+  const d = new Date(dateStr);
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+const EVENT_ICONS = {
+  planting: Icon("tree", { size: 17 }),
+  irrigation: Icon("droplet", { size: 17 }),
+  fertilizing: Icon("leaf", { size: 17 }),
+  harvesting: Icon("wheat", { size: 17 }),
+  crop_sale: Icon("cash", { size: 17 }),
+};
+const EVENT_TITLES = { planting: "Planting crew", irrigation: "Irrigation install", fertilizing: "Fertilizing / care visit", harvesting: "Harvest crew", crop_sale: "Crop sale" };
+
+async function load() {
+  document.getElementById("mainWrap").classList.add("loading-veil");
+  let d;
+  try {
+    const seed = Math.floor(Math.random() * 100000);
+    const assessedValue = parseFloat(document.getElementById("assessedValueInput").value) || 0;
+    const yearsVacant = parseInt(document.getElementById("yearsVacantInput").value, 10) || 0;
+    let url = `/api/managed-plan?crop=${currentCrop}&rai=${currentRai}&location=${currentLocation}&seed=${seed}&years_vacant=${yearsVacant}`;
+    if (assessedValue > 0) url += `&assessed_value=${assessedValue}`;
+    const res = await fetch(url);
+    d = await res.json();
+  } catch (e) {
+    console.error("Failed to load managed plan:", e);
+    document.getElementById("mainWrap").classList.remove("loading-veil");
+    return;
+  }
+  document.getElementById("mainWrap").classList.remove("loading-veil");
+
+  const p = d.plan;
+  const tc = d.tax_comparison;
+  const rev = d.revenue;
+
+  document.getElementById("taxNote").innerHTML = tc
+    ? `As "vacant": ${fmtTHB(tc.vacant_tax_thb)}/yr → as "agricultural": ${fmtTHB(tc.agricultural_tax_thb)}/yr — <b>${tc.tax_savings_pct}% reduction</b> (${fmtTHB(tc.tax_savings_thb)}/yr saved).`
+    : `Enter the plot's assessed land value above to include real tax-band figures in the P&amp;L below.`;
+
+  document.getElementById("plnArea").innerHTML = `
+    <div class="pln-tiles">
+      <div class="pln-tile"><div class="pt-label">One-time setup (planting + irrigation)</div><div class="pt-value cost">${fmtTHB(p.one_time_setup_cost_thb)}</div></div>
+      <div class="pln-tile"><div class="pt-label">Annual crew/labor cost</div><div class="pt-value cost">${fmtTHB(p.annual_recurring_cost_thb)}</div></div>
+      <div class="pln-tile"><div class="pt-label">Est. annual crop revenue</div><div class="pt-value money">${fmtTHB(rev.annual_revenue_thb)}</div></div>
+      <div class="pln-tile"><div class="pt-label">Platform fee (${p.platform_fee_pct}%)</div><div class="pt-value cost">${fmtTHB(p.platform_fee_thb)}</div></div>
+    </div>
+    <div class="pln-banners">
+      <div class="pln-banner year1">
+        <div class="pb-label">Year 1 net benefit</div>
+        <div class="pb-value">${fmtTHB(p.year1_net_benefit_thb)}</div>
+        <div class="pb-sub">Includes one-time planting + irrigation setup cost.</div>
+      </div>
+      <div class="pln-banner">
+        <div class="pb-label">Ongoing annual net benefit (year 2+)</div>
+        <div class="pb-value">${fmtTHB(p.ongoing_net_benefit_thb)}</div>
+        <div class="pb-sub">Tax saved + crop revenue − crew cost − platform fee, no setup cost.</div>
+      </div>
+    </div>
+    <div class="pln-source">${p.source}</div>`;
+
+  const totalCost = p.events.filter(e => e.cost_thb > 0).reduce((sum, e) => sum + e.cost_thb, 0);
+  const totalIncome = p.events.filter(e => e.cost_thb < 0).reduce((sum, e) => sum - e.cost_thb, 0);
+  const cycleNet = totalIncome - totalCost;
+  const setupCost = p.events.filter(e => e.phase === "setup").reduce((sum, e) => sum + e.cost_thb, 0);
+  const careCost = p.events.filter(e => e.phase === "care" || e.phase === "harvest").reduce((sum, e) => sum + e.cost_thb, 0);
+  document.getElementById("logTotals").innerHTML = `
+    <div class="log-totals">
+      <div class="lt-tile"><div class="lt-label">One-time setup cost</div><div class="lt-value cost">${fmtTHB(setupCost)}</div></div>
+      <div class="lt-tile"><div class="lt-label">Care + harvest cost</div><div class="lt-value cost">${fmtTHB(careCost)}</div></div>
+      <div class="lt-tile"><div class="lt-label">Projected crop sale</div><div class="lt-value income">+${fmtTHB(totalIncome)}</div></div>
+      <div class="lt-tile net ${cycleNet < 0 ? 'negative' : ''}"><div class="lt-label">Net this cycle (all ${p.events.length} events above)</div><div class="lt-value">${cycleNet >= 0 ? '+' : '−'}${fmtTHB(Math.abs(cycleNet))}</div></div>
+      <div class="log-totals-note">This totals exactly the ${p.events.length} events listed below, from today's setup through the next projected harvest/sale — it's the literal cash flow of this one cycle. The Financial Summary card above instead shows an <i>annualized</i> figure (extrapolating the care-visit cost to a full year and adding tax savings), which is why the two numbers won't match — they're answering different questions (one cycle's cash flow vs. a steady-state yearly estimate).</div>
+    </div>`;
+
+  document.getElementById("eventLog").innerHTML = p.events.map(e => `
+    <div class="event-row">
+      <div class="event-icon ${e.type === 'crop_sale' ? 'sale' : ''}">${EVENT_ICONS[e.type] || "•"}</div>
+      <div class="event-body">
+        <div class="event-title">${EVENT_TITLES[e.type] || e.type} — ${e.provider}</div>
+        <div class="event-note">${e.note}</div>
+        <div class="event-date">${dayLabel(e.date)}</div>
+      </div>
+      <div class="event-cost ${e.cost_thb < 0 ? 'income' : ''}">${e.cost_thb < 0 ? '+' : '−'}${fmtTHB(Math.abs(e.cost_thb))}</div>
+    </div>`).join("");
+
+  const r = d.readiness;
+  document.getElementById("readinessArea").innerHTML = `
+    <div class="stat-value" style="font-size:25px; font-weight:800;">${r.score}/100</div>
+    <div class="readiness-badge ${r.level}">${r.level.replace('_',' ').toUpperCase()}</div>
+    <div class="stat-note" style="margin-top:8px;">${r.note}</div>`;
+}
+
+document.getElementById("refreshBtn").addEventListener("click", load);
+document.getElementById("cropSelect").addEventListener("change", (e) => { currentCrop = e.target.value; load(); });
+document.getElementById("raiInput").addEventListener("change", (e) => { currentRai = parseFloat(e.target.value) || 1; load(); });
+document.getElementById("locationSelect").addEventListener("change", (e) => { currentLocation = e.target.value; load(); });
+document.getElementById("calcBtn").addEventListener("click", load);
+document.getElementById("assessedValueInput").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+document.getElementById("yearsVacantInput").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+
+load();
+</script>
+{% endblock %}

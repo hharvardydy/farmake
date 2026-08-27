@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+{% block title %}Smart Farm — Urban Plot Compliance{% endblock %}
+
+{% block greeting_title %}Urban Plot Compliance{% endblock %}
+{% block greeting_sub %}Keep an urban plot legally "agricultural" — for the least cost and labor{% endblock %}
+
+{% block header_extra %}
+  <div class="pill-select">
+    <span class="p-icon" data-icon="palmTree" data-size="16"></span>
+    <select id="cropSelect">
+      {% for c in urban_crops %}
+      <option value="{{ c }}">{{ c | capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="pill-select">
+    <span class="p-icon" data-icon="ruler" data-size="16"></span>
+    <input type="number" id="raiInput" value="1" min="0.1" step="0.1" style="border:none; background:transparent; font-size:13.5px; font-weight:700; color:var(--text); width:64px;">
+    <span style="font-size:12px; color:var(--muted); font-weight:600;">rai</span>
+  </div>
+  <div class="pill-select">
+    <span class="p-icon" data-icon="pin" data-size="16"></span>
+    <select id="locationSelect">
+      {% for key, loc in locations.items() %}
+      <option value="{{ key }}" {% if key == default_location %}selected{% endif %}>{{ loc.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="round-btn" id="refreshBtn" title="Recompute"><span data-icon="refresh" data-size="17"></span></button>
+{% endblock %}
+
+{% block content %}
+<div id="mainWrap">
+
+  <div class="banner">
+    ⓘ This mode is for landowners keeping a plot legally classified "agricultural" (0.01–0.10% land tax) instead
+    of "vacant" (0.30–0.70%, rising to 3% if left unused 3+ years) under Thailand's Land and Building Tax Act.
+    Planting for the agricultural rate is legal — this tool just helps keep the planting genuinely alive and
+    inspection-ready for the least cost/labor, which is exactly what the 2025–2026 enforcement rules now require.
+    Not legal or tax advice — confirm current thresholds with a local LAO or tax advisor.
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="ruler" data-size="15"></span> Legal Minimum Planting Density (all urban-compliance crops)</h3>
+    <div style="overflow-x:auto;">
+      <table class="evidence-table">
+        <thead><tr><th>Crop</th><th>Min. trees / rai</th></tr></thead>
+        <tbody>
+          {% for c, d in density_table.items() %}
+          <tr><td style="text-transform:capitalize;">{{ c }}</td><td>{{ d.min_trees_per_rai }} {{ d.unit }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="density-note">{{ density_source }}</div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card stat-card" id="densityCard"></div>
+    <div class="card stat-card" id="readinessCard"></div>
+  </div>
+
+  <div class="card" id="taxCard">
+    <h3><span class="hicon" data-icon="coins" data-size="15"></span> Tax Savings &amp; Crop Revenue</h3>
+    <div class="tax-inputs">
+      <label>Assessed land value (THB)
+        <input type="number" id="assessedValueInput" placeholder="e.g. 80000000" min="0" step="1000000">
+      </label>
+      <label>Years already left vacant/unused
+        <input type="number" id="yearsVacantInput" value="0" min="0" step="1">
+      </label>
+      <button class="text-btn" id="calcTaxBtn">Calculate</button>
+    </div>
+    <div id="taxResultsArea"></div>
+  </div>
+
+  <div class="widget-grid">
+    <div class="card widget">
+      <h3><span class="hicon" data-icon="sun" data-size="15"></span> Weather Today</h3>
+      <div id="weatherToday"></div>
+    </div>
+    <div class="card widget">
+      <h3><span class="hicon" data-icon="satellite" data-size="15"></span> Satellite NDVI (real MODIS)</h3>
+      <div id="ndviArea"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="droplet" data-size="15"></span> Minimal-Care 14-Day Plan</h3>
+    <div class="cost-summary" id="costSummary"></div>
+    <div id="taskList"></div>
+  </div>
+
+  <div class="card widget wide" id="pestPhotoWidget">
+    <h3><span class="hicon" data-icon="camera" data-size="15"></span> Photo Leaf-Health Check (inspection evidence)</h3>
+    <div class="pest-photo-body">
+      <p class="pest-photo-hint">Photograph a few trees on the plot — this runs a real color analysis on your
+        actual photo, mapping onto the same "dead / stunted / abandoned" criteria an LAO inspector checks for
+        (heuristic, not a certified inspection outcome — see result for details).</p>
+      <div class="pest-photo-controls">
+        <label class="text-btn pest-upload-btn" for="pestPhotoInput"><span data-icon="camera" data-size="13"></span> Choose / take photo</label>
+        <input type="file" id="pestPhotoInput" accept="image/*" capture="environment" style="display:none;">
+        <span id="pestPhotoFileName" class="pest-photo-filename"></span>
+      </div>
+      <img id="pestPhotoPreview" class="pest-photo-preview" style="display:none;">
+      <div id="pestPhotoResult"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="document" data-size="15"></span> Data Sources for This Plan</h3>
+    <div id="provenanceBody"></div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_style %}
+  .density-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+  .stat-card { padding: 18px 20px; }
+  .readiness-badge { display:inline-block; padding: 4px 12px; border-radius: 100px; font-size: 12.5px; font-weight: 700; margin-top: 6px; }
+  .readiness-badge.likely_pass { background: #e7f3e9; color: var(--green-dark); }
+  .readiness-badge.borderline { background: #fff6e6; color: var(--orange-dark); }
+  .readiness-badge.at_risk { background: #fdeceb; color: var(--red); }
+  .cost-summary { display:flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+  .cost-summary .cs-item .cs-label { font-size: 11px; color: var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+  .cost-summary .cs-item .cs-value { font-size: 19px; font-weight: 800; color: var(--text); }
+
+  .weather-today { display:flex; align-items:center; gap: 12px; }
+  .weather-today .big-emoji { font-size: 38px; }
+  .weather-today .t { font-size: 24px; font-weight: 800; }
+  .weather-today .r { font-size: 13px; color: var(--blue); font-weight: 700; }
+  .weather-mini-row { display:flex; gap: 8px; margin-top: 14px; }
+  .wmini { flex:1; background: var(--accent-soft); border-radius: 12px; padding: 8px 4px; text-align:center; }
+  .wmini .d { font-size: 10.5px; color: var(--muted); font-weight:700; }
+  .wmini .e { font-size: 16px; margin: 3px 0; }
+  .wmini .t2 { font-size: 12px; font-weight: 700; }
+
+  .ndvi-value-row { display:flex; align-items: baseline; gap: 10px; }
+  .ndvi-value-row .ndvi-num { font-size: 25px; font-weight: 800; letter-spacing: -0.02em; }
+  .ndvi-vigor { font-size: 13px; font-weight: 600; margin-top: 4px; color: var(--text); }
+  .ndvi-meta { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .ndvi-meta a { color: var(--blue); word-break: break-all; }
+  .ndvi-unavailable { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  .task-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border); }
+  .task-row:last-child { border-bottom: none; }
+  .task-row .day-lbl { width: 48px; font-size: 13px; font-weight: 700; color: var(--text); flex-shrink: 0; }
+  .task-row .icons { display: flex; gap: 6px; flex-shrink: 0; }
+  .task-icon { width: 34px; height: 34px; border-radius: 10px; display:flex; align-items:center; justify-content:center; font-size: 16px; background: #eef2ee; opacity: .35; flex-shrink:0; }
+  .task-icon.on { opacity: 1; background: #e2f0fb; }
+  .task-icon.on.fert { background: #e2f7ea; }
+  .task-row .task-note { font-size: 14px; font-weight: 500; color: var(--text); flex: 1; }
+  .task-row.today { background: var(--accent-soft); border-radius: 12px; }
+
+  .evidence-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .evidence-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 8px 10px; border-bottom: 2px solid var(--border); }
+  .evidence-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  .evidence-table tr:last-child td { border-bottom: none; }
+
+  .pest-photo-hint { font-size: 12.5px; color: #34433f; line-height: 1.5; margin: 0 0 12px; }
+  .pest-photo-controls { display:flex; align-items:center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .pest-photo-filename { font-size: 12px; color: var(--muted); }
+  .pest-photo-preview { max-width: 220px; max-height: 220px; border-radius: var(--radius-sm); display:block; margin-bottom: 12px; object-fit: cover; }
+  .pest-result-card { border-radius: var(--radius-sm); padding: 14px 16px; background: var(--accent-soft); }
+  .pest-result-card.level-moderate { background: #fff6e6; }
+  .pest-result-card.level-high { background: #fdeceb; }
+  .pest-result-bars { display:flex; height: 10px; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+  .pest-result-bars span { display:block; height: 100%; }
+  .pest-result-note { font-size: 13px; color: var(--text); line-height: 1.5; margin: 6px 0 8px; }
+  .pest-result-source { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .pest-result-source .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-bottom: 1px; }
+  .pest-photo-error { font-size: 13px; color: var(--red); }
+
+  .tax-inputs { display:flex; align-items:flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tax-inputs label { display:flex; flex-direction:column; gap:5px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .tax-inputs input {
+    border: none; background: var(--accent-soft); font-size: 14px; font-weight: 700; color: var(--text);
+    padding: 10px 12px; border-radius: 12px; width: 190px; max-width: 100%;
+  }
+  .tax-empty-state { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+  .tax-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 14px; margin-bottom: 14px; }
+  .tax-tile { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 14px 16px; }
+  .tax-tile.highlight { background: linear-gradient(135deg,#e7f3e9,#d7ecdb); }
+  .tax-tile .tt-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
+  .tax-tile .tt-value { font-size: 19px; font-weight: 800; color: var(--text); }
+  .tax-tile .tt-value.money { color: var(--green-dark); }
+  .tax-net-banner {
+    background: linear-gradient(135deg,#2f6b3f,#3d7a48); color: #fff; border-radius: var(--radius-sm);
+    padding: 16px 18px; margin-bottom: 14px;
+  }
+  .tax-net-banner .tnb-label { font-size: 12px; font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .03em; }
+  .tax-net-banner .tnb-value { font-size: 28px; font-weight: 800; margin-top: 4px; }
+  .tax-net-banner .tnb-sub { font-size: 12px; opacity: .85; margin-top: 6px; line-height: 1.5; }
+  .tax-source-note { font-size: 11px; color: var(--muted); line-height: 1.6; margin-top: 4px; }
+
+  .prov-line { font-size: 12px; color: #34433f; line-height:1.6; margin-bottom: 8px; }
+  .prov-line b { color: var(--text); }
+  .prov-line a { color: var(--blue); word-break: break-all; }
+  .loading-veil { opacity: .45; pointer-events: none; transition: opacity .15s ease; }
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+enhanceSelect(document.getElementById("cropSelect"));
+enhanceSelect(document.getElementById("locationSelect"));
+let currentCrop = document.getElementById("cropSelect").value;
+let currentRai = parseFloat(document.getElementById("raiInput").value) || 1;
+let currentLocation = document.getElementById("locationSelect").value;
+
+function fmtTHB(n) { return "฿" + Math.round(n).toLocaleString(); }
+
+function weatherEmoji(rain) { if (rain >= 15) return Icon("cloudRain", { size: 20 }); if (rain >= 3) return Icon("cloudDrizzle", { size: 20 }); return Icon("sun", { size: 20 }); }
+function dayLabel(dateStr, idx) {
+  if (idx === 0) return "Today";
+  const d = new Date(dateStr);
+  return d.toLocaleDateString(undefined, { weekday: "short" });
+}
+
+async function load() {
+  document.getElementById("mainWrap").classList.add("loading-veil");
+  let d;
+  try {
+    const seed = Math.floor(Math.random() * 100000);
+    const assessedValue = parseFloat(document.getElementById("assessedValueInput").value) || 0;
+    const yearsVacant = parseInt(document.getElementById("yearsVacantInput").value, 10) || 0;
+    let url = `/api/compliance-plan?crop=${currentCrop}&rai=${currentRai}&location=${currentLocation}&seed=${seed}&years_vacant=${yearsVacant}`;
+    if (assessedValue > 0) url += `&assessed_value=${assessedValue}`;
+    const res = await fetch(url);
+    d = await res.json();
+  } catch (e) {
+    console.error("Failed to load compliance plan:", e);
+    document.getElementById("mainWrap").classList.remove("loading-veil");
+    return;
+  }
+  document.getElementById("mainWrap").classList.remove("loading-veil");
+
+  document.getElementById("densityCard").innerHTML = `
+    <div class="stat-label">Required for ${d.rai} rai of ${d.crop}</div>
+    <div class="stat-value">${d.min_trees_required} trees</div>
+    <div class="stat-delta good">${d.suggested_trees} suggested (+10% buffer)</div>
+    <div class="stat-note">${d.density_required_per_rai} trees/rai minimum, per Ministerial Regulation</div>`;
+
+  const r = d.readiness;
+  document.getElementById("readinessCard").innerHTML = `
+    <div class="stat-label">Inspection Readiness</div>
+    <div class="stat-value">${r.score}/100</div>
+    <div class="readiness-badge ${r.level}">${r.level.replace('_',' ').toUpperCase()}</div>
+    <div class="stat-note">${r.note}</div>`;
+
+  const today = d.weather[0];
+  document.getElementById("weatherToday").innerHTML = `
+    <div class="weather-today">
+      <div class="big-emoji">${weatherEmoji(today.rainfall)}</div>
+      <div><div class="t">${Math.round(today.temp)}°C</div><div class="r">${today.rainfall}mm rain</div></div>
+    </div>
+    <div class="weather-mini-row">
+      ${d.weather.slice(1, 4).map((w, i) => `
+        <div class="wmini"><div class="d">${dayLabel(w.date, i + 1)}</div><div class="e">${weatherEmoji(w.rainfall)}</div><div class="t2">${Math.round(w.temp)}°</div></div>`).join("")}
+    </div>`;
+
+  const ndvi = d.ndvi;
+  const ndviArea = document.getElementById("ndviArea");
+  if (ndvi.available) {
+    ndviArea.innerHTML = `
+      <div class="ndvi-value-row"><span class="ndvi-num">${ndvi.ndvi}</span></div>
+      <div class="ndvi-vigor">${ndvi.vigor_label}</div>
+      <div class="ndvi-meta">MODIS Terra composite ${ndvi.composite_date}<br><a href="${ndvi.url}" target="_blank">source data</a></div>`;
+  } else {
+    ndviArea.innerHTML = `<div class="ndvi-unavailable">No real satellite scene available for this location/date right now.<br>${ndvi.source}</div>`;
+  }
+
+  document.getElementById("costSummary").innerHTML = `
+    <div class="cs-item"><div class="cs-label">Total dose (14 days)</div><div class="cs-value">${d.total_dose_kg_14d}kg/ha</div></div>
+    <div class="cs-item"><div class="cs-label">Est. cost (14 days)</div><div class="cs-value">฿${d.total_cost_thb_14d.toLocaleString()}</div></div>`;
+
+  document.getElementById("taskList").innerHTML = d.schedule.map((s, i) => {
+    const waterIcon = `<div class="task-icon ${s.water ? 'on' : ''}">${Icon("droplet", { size: 16 })}</div>`;
+    const fertIcon = `<div class="task-icon ${s.fertilize ? 'on fert' : ''}">${Icon("leaf", { size: 16 })}</div>`;
+    return `<div class="task-row ${i === 0 ? 'today' : ''}">
+      <div class="day-lbl">${dayLabel(s.date, i)}</div><div class="icons">${waterIcon}${fertIcon}</div><div class="task-note">${s.note}</div>
+    </div>`;
+  }).join("");
+
+  const isLive = d.weather_source.startsWith("NASA POWER API");
+  document.getElementById("provenanceBody").innerHTML = `
+    <div class="prov-line"><b>Weather:</b> <span class="${isLive ? 'badge-live' : 'badge-sim'}">${isLive ? '● LIVE' : '● SIMULATED'}</span> — ${d.weather_source}</div>
+    <div class="prov-line"><b>Satellite NDVI:</b> <span class="${ndvi.available ? 'badge-live' : 'badge-sim'}">${ndvi.available ? '● LIVE SATELLITE' : '● UNAVAILABLE'}</span> — ${ndvi.source}</div>
+    <div class="prov-line"><b>Soil sensor:</b> <span class="badge-sim">● SIMULATED</span> — ${d.sensor_source}</div>
+    <div class="prov-line"><b>Inspection readiness:</b> <span class="badge-sim">● HEURISTIC</span> — ${r.source}</div>
+    <div class="prov-line"><b>Planting density:</b> ${d.density_source}</div>
+    <div class="prov-line"><b>Crop revenue estimate:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — ${d.revenue.source}</div>
+    ${d.tax_comparison ? `<div class="prov-line"><b>Tax comparison:</b> <span class="badge-sim">● ILLUSTRATIVE</span> — ${d.tax_comparison.source}</div>` : ""}`;
+
+  renderTaxResults(d);
+}
+
+function renderTaxResults(d) {
+  const area = document.getElementById("taxResultsArea");
+  const rev = d.revenue;
+  const tc = d.tax_comparison;
+
+  if (!tc) {
+    area.innerHTML = `<div class="tax-empty-state">Enter the plot's assessed land value above to see the actual ฿ and % tax reduction vs. leaving it vacant.
+      Meanwhile, here's the estimated crop revenue from ${rev.n_trees} ${d.crop} trees: <b>${fmtTHB(rev.annual_revenue_thb)}/year</b>
+      (${rev.annual_yield_kg}kg/year × ฿${rev.price_thb_per_kg}/kg) minus an estimated ${fmtTHB(d.annualized_care_cost_thb)}/year in minimal-care fertilizer cost.</div>`;
+    return;
+  }
+
+  area.innerHTML = `
+    <div class="tax-grid">
+      <div class="tax-tile"><div class="tt-label">As "vacant" land</div><div class="tt-value">${fmtTHB(tc.vacant_tax_thb)}/yr</div></div>
+      <div class="tax-tile highlight"><div class="tt-label">As "agricultural" land</div><div class="tt-value money">${fmtTHB(tc.agricultural_tax_thb)}/yr</div></div>
+      <div class="tax-tile highlight"><div class="tt-label">Tax reduction</div><div class="tt-value money">${tc.tax_savings_pct}% (${fmtTHB(tc.tax_savings_thb)}/yr)</div></div>
+      <div class="tax-tile"><div class="tt-label">Est. crop revenue</div><div class="tt-value money">${fmtTHB(rev.annual_revenue_thb)}/yr</div></div>
+      <div class="tax-tile"><div class="tt-label">Est. minimal-care cost</div><div class="tt-value">−${fmtTHB(d.annualized_care_cost_thb)}/yr</div></div>
+    </div>
+    <div class="tax-net-banner">
+      <div class="tnb-label">Net annual benefit (tax saved + crop revenue − care cost)</div>
+      <div class="tnb-value">${fmtTHB(d.net_annual_benefit_thb)} / year</div>
+      <div class="tnb-sub">vs. leaving the plot vacant and unplanted. Tax figures use real published rate bands for
+        this assessed value; crop revenue is an illustrative order-of-magnitude estimate — see Data Sources below
+        for both.</div>
+    </div>`;
+}
+
+document.getElementById("pestPhotoInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  const resultEl = document.getElementById("pestPhotoResult");
+  const previewEl = document.getElementById("pestPhotoPreview");
+  const nameEl = document.getElementById("pestPhotoFileName");
+  if (!file) return;
+  nameEl.textContent = file.name;
+  previewEl.src = URL.createObjectURL(file);
+  previewEl.style.display = "block";
+  resultEl.innerHTML = `<div class="pest-photo-hint">Analyzing photo…</div>`;
+  try {
+    const formData = new FormData();
+    formData.append("photo", file);
+    const res = await fetch("/api/identify-pest", { method: "POST", body: formData });
+    const j = await res.json();
+    if (!j.ok) {
+      resultEl.innerHTML = `<div class="pest-photo-error">${Icon("alertTriangle", { size: 14 })} ${j.error || "Analysis failed."}</div>`;
+      return;
+    }
+    resultEl.innerHTML = `
+      <div class="pest-result-card level-${j.level}">
+        <div><b>Leaf stress score: ${j.stress_score}/100</b> — <span style="text-transform:capitalize">${j.level}</span></div>
+        <div class="pest-result-bars">
+          <span style="width:${j.green_pct}%; background:#34c759;" title="Green ${j.green_pct}%"></span>
+          <span style="width:${j.yellow_pct}%; background:#ff9500;" title="Yellow ${j.yellow_pct}%"></span>
+          <span style="width:${j.brown_pct}%; background:#a15c00;" title="Brown ${j.brown_pct}%"></span>
+        </div>
+        <div class="pest-result-note">${j.note}</div>
+        <div class="pest-result-source"><span class="dot" style="background:#34c759"></span> Green ${j.green_pct}% · <span class="dot" style="background:#ff9500"></span> Yellow ${j.yellow_pct}% · <span class="dot" style="background:#a15c00"></span> Brown ${j.brown_pct}% (${j.plant_pixels_analyzed} leaf pixels analyzed)<br>${j.source}</div>
+      </div>`;
+  } catch (err) {
+    console.error("Pest photo analysis failed:", err);
+    resultEl.innerHTML = `<div class="pest-photo-error">${Icon("alertTriangle", { size: 14 })} Couldn't reach the server — is app.py still running?</div>`;
+  }
+});
+
+document.getElementById("refreshBtn").addEventListener("click", load);
+document.getElementById("cropSelect").addEventListener("change", (e) => { currentCrop = e.target.value; load(); });
+document.getElementById("raiInput").addEventListener("change", (e) => { currentRai = parseFloat(e.target.value) || 1; load(); });
+document.getElementById("locationSelect").addEventListener("change", (e) => { currentLocation = e.target.value; load(); });
+document.getElementById("calcTaxBtn").addEventListener("click", load);
+document.getElementById("assessedValueInput").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+document.getElementById("yearsVacantInput").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+
+load();
+</script>
+{% endblock %}

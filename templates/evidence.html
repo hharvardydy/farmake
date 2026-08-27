@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Smart Farm — Evidence &amp; Validation{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block greeting_title %}Evidence &amp; Validation{% endblock %}
+{% block greeting_sub %}Simulation results + trained-model metrics — proof of what this prototype actually does{% endblock %}
+
+{% block content %}
+{% if not validation %}
+  <div class="banner"><span data-icon="alertTriangle" data-size="14"></span>
+    No simulation results found yet. Run <code>python3 run_validation_simulation.py</code> in the project
+    folder, then reload this page.
+  </div>
+{% else %}
+  <div class="banner">
+    ⓘ Every number on this page comes from actually running this app's own recommendation, yield, and
+    pest-risk code {{ "{:,}".format(validation.n_runs) }} times across {{ validation.n_crops }} crops ×
+    {{ validation.n_locations }} Thailand provinces × {{ validation.seeds_per_crop_location }} random soil
+    draws each — not hand-picked or invented figures. Generated {{ validation.generated_at_utc }} UTC, weather
+    mode: <b>{{ validation.weather_modes_used | join(", ") }}</b>{% if "SIMULATED_FALLBACK" in validation.weather_modes_used %} (this
+    run had no live internet to NASA POWER — re-run on a machine with a normal connection for live-weather
+    results, which will show real per-province weather variation instead of one shared seasonal fallback){% endif %}.
+    Regenerate any time with <code>python3 run_validation_simulation.py</code>.
+  </div>
+
+  <div class="grid-2">
+    <div class="card stat-card">
+      <div class="stat-label">Decision-logic consistency</div>
+      <div class="stat-value">{{ validation.decision_consistency.pass_rate_pct }}%</div>
+      <div class="stat-delta good">{{ validation.decision_consistency.n_checked - validation.decision_consistency.n_failures }} / {{ validation.decision_consistency.n_checked }} runs matched an independent re-derivation of the correct action</div>
+      <div class="stat-note">Zero tolerance check — any mismatch would be a real bug, not a formatting choice.</div>
+    </div>
+    <div class="card stat-card">
+      <div class="stat-label">Avg. fertilizer waste avoided / 14-day cycle</div>
+      <div class="stat-value">{{ validation.aggregate.wasted_kg_avoided.mean }}kg/ha</div>
+      <div class="stat-delta good">≈ ฿{{ "{:,.0f}".format(validation.aggregate.money_saved_thb.mean) }} saved on average</div>
+      <div class="stat-note">vs. a naive fixed-daily-dose baseline (same logic as the live Rewards &amp; Savings card)</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="chart" data-size="15"></span> Decision Mix Across {{ "{:,}".format(validation.n_runs) }} Simulated Runs</h3>
+    <div class="chart-holder" style="position:relative; height:220px;"><canvas id="actionChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="wheat" data-size="15"></span> Per-Crop Breakdown (avg. across {{ validation.n_locations }} provinces × {{ validation.seeds_per_crop_location }} draws)</h3>
+    <div style="overflow-x:auto;">
+      <table class="evidence-table">
+        <thead>
+          <tr><th>Crop</th><th>Runs</th><th>Avg. ฿ saved / cycle</th><th>Avg. projected yield</th><th>Avg. pest risk score</th></tr>
+        </thead>
+        <tbody>
+          {% for crop, row in validation.per_crop.items() %}
+          <tr>
+            <td style="text-transform:capitalize;">{{ crop }}</td>
+            <td>{{ row.n_runs }}</td>
+            <td>฿{{ "{:,.0f}".format(row.avg_money_saved_thb) }}</td>
+            <td>{{ row.avg_projected_yield_pct }}%</td>
+            <td>{{ row.avg_pest_score }}/100</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="brain" data-size="15"></span> Trained-Model Evidence (real holdout metrics)</h3>
+    <div class="grid-2">
+      <div class="model-ev-item">
+        <div class="mev-label">Yield-growth model</div>
+        <div class="mev-value">R² = {{ validation.model_evidence.yield_model_r2 }}</div>
+        <div class="mev-note">RandomForestRegressor, holdout R² on {{ "{:,}".format(validation.model_evidence.yield_model_rows) }} synthetic-label training rows.</div>
+      </div>
+      <div class="model-ev-item">
+        <div class="mev-label">Pest-risk model</div>
+        <div class="mev-value">R² = {{ validation.model_evidence.pest_model_r2 }}</div>
+        <div class="mev-note">RandomForestRegressor, holdout R² on {{ "{:,}".format(validation.model_evidence.pest_model_rows) }} synthetic-label training rows.</div>
+      </div>
+      <div class="model-ev-item">
+        <div class="mev-label">Crop-suitability classifier</div>
+        <div class="mev-value">{{ (validation.model_evidence.crop_classifier_holdout_accuracy * 100) | round(1) }}% accuracy</div>
+        <div class="mev-note">RandomForestClassifier, holdout accuracy on {{ validation.model_evidence.crop_classifier_test_rows }} held-out test rows.
+          {% if validation.model_evidence.crop_classifier_has_real_data %}<span class="badge-live">● REAL DATA BLENDED IN</span>{% else %}<span class="badge-sim">● 100% SYNTHETIC RIGHT NOW</span>{% endif %}
+          — {{ validation.model_evidence.crop_classifier_data_note }}</div>
+      </div>
+      <div class="model-ev-item">
+        <div class="mev-label">What R² / accuracy mean here</div>
+        <div class="mev-note" style="margin-top:6px;">R² measures how well each model fits its <b>training labels</b> — it is <b>not</b> a measurement against real field outcomes for the yield/pest models, since those labels are synthetic domain formulas (see Limitations below). The classifier's accuracy is against real HELD-OUT rows either way (it's a genuine train/test split, not a cherry-picked number) — but whether those rows themselves are real-world measurements or reference-range synthetic data depends on the note above, read live from data_provenance.json.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="search" data-size="15"></span> Methodology</h3>
+    <div class="method-body">
+      <p><b>1. Decision-logic consistency check.</b> For each of the {{ "{:,}".format(validation.n_runs) }} runs, the
+        recommendation engine's action (apply / wait / hold) is compared against an independently re-derived
+        expected action, computed straight from the raw soil-gap and rain-forecast numbers rather than by
+        re-calling the same function. This is a real regression test executed at scale, not a number chosen to
+        look good — a mismatch would show up here as a failure.</p>
+      <p><b>2. Fertilizer-waste-avoidance estimate.</b> For every run, the adaptive rain-aware 14-day schedule is
+        compared to a naive baseline that spreads the same total dose evenly across all 14 days regardless of
+        rain. Any naive-schedule dose landing on a day with ≥5mm forecast rain is counted as washed out before
+        the crop can absorb it — a standard, well-documented agronomic effect (it's the same reason the adaptive
+        schedule avoids those days). The ฿ figure converts avoided waste using the Urea 46-0-0 reference price
+        from the Order Supplies catalog (illustrative pricing, not a live feed).</p>
+      <p><b>3. Trained-model metrics.</b> Read directly from the saved model metadata files
+        (<code>yield_pest_model_meta.json</code>, <code>crop_classifier_meta.json</code>) produced when those
+        models were actually trained — not retyped from memory or a README.</p>
+      <p><b>4. Weather.</b> One real (or honestly-labeled fallback) 14-day weather fetch per province via the same
+        NASA POWER integration the live dashboard uses, reused across every crop and soil-draw for that province
+        so the study doesn't hammer the API with duplicate requests.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span class="hicon" data-icon="alertTriangle" data-size="15"></span> Limitations — what this does and doesn't prove</h3>
+    <ul class="limitations-list">
+      {% for l in validation.limitations %}
+      <li>{{ l }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_style %}
+  .evidence-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 560px; }
+  .evidence-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 8px 10px; border-bottom: 2px solid var(--border); }
+  .evidence-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  .evidence-table tr:last-child td { border-bottom: none; }
+
+  .model-ev-item { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 14px 16px; }
+  .mev-label { font-size: 11.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
+  .mev-value { font-size: 20px; font-weight: 800; color: var(--text); margin-bottom: 6px; }
+  .mev-note { font-size: 12px; color: #34433f; line-height: 1.5; }
+
+  .method-body p { font-size: 13.5px; color: #34433f; line-height: 1.6; margin: 0 0 12px; }
+  .method-body p:last-child { margin-bottom: 0; }
+  .method-body code { background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; font-size: 12.5px; }
+
+  .limitations-list { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.7; color: #34433f; }
+  .limitations-list li { margin-bottom: 8px; }
+  .limitations-list li:last-child { margin-bottom: 0; }
+
+  .banner code { background: rgba(0,0,0,0.06); padding: 1px 6px; border-radius: 6px; }
+{% endblock %}
+
+{% block extra_scripts %}
+{% if validation %}
+<script>
+const ACTION_COUNTS = {{ validation.action_distribution | tojson }};
+const ctx = document.getElementById("actionChart").getContext("2d");
+const labels = Object.keys(ACTION_COUNTS);
+const colorFor = a => a === "apply" ? "#34c759" : a === "wait" ? "#ff9500" : "#7c9382";
+new Chart(ctx, {
+  type: "bar",
+  data: {
+    labels: labels.map(l => l.charAt(0).toUpperCase() + l.slice(1)),
+    datasets: [{ label: "Runs", data: labels.map(l => ACTION_COUNTS[l]), backgroundColor: labels.map(colorFor), borderRadius: 6 }],
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: { y: { beginAtZero: true, title: { display: true, text: "# of runs", font: { size: 10 } } } },
+  },
+});
+</script>
+{% endif %}
+{% endblock %}

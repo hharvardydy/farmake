@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Smart Farm — Hire Services{% endblock %}
+
+{% block greeting_title %}Hire Farm Services{% endblock %}
+{% block greeting_sub %}Find help for fertilizing, harvesting &amp; more{% endblock %}
+
+{% block content %}
+  <div class="banner">
+    ⓘ Sample directory for this demo — provider names, ratings, and prices are illustrative, not a real vetted partner
+    network. Booking below is a mock confirmation only; no real provider is contacted.
+  </div>
+
+  <div class="service-tabs" id="serviceTabs">
+    {% for s in service_types %}
+    <button class="service-tab {% if loop.first %}active{% endif %}" data-service="{{ s.key }}">
+      <span class="t-icon" data-icon="{{ s.icon }}" data-size="17"></span>{{ s.label }}
+    </button>
+    {% endfor %}
+  </div>
+
+  <div class="card service-desc" id="serviceDesc"></div>
+
+  <div class="province-filter">
+    <select id="provinceFilter">
+      <option value="all">All provinces</option>
+      {% for key, loc in locations.items() %}
+      <option value="{{ loc.label }}">{{ loc.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="provider-list" id="providerList"></div>
+
+  <div class="modal-veil" id="modalVeil">
+    <div class="modal-card">
+      <div class="m-emoji"><span data-icon="checkCircle" data-size="42"></span></div>
+      <h3>Booking confirmed (demo)</h3>
+      <p id="modalBody"></p>
+      <button class="m-close" id="modalClose">Done</button>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_style %}
+  .service-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 16px; -ms-overflow-style:none; scrollbar-width:none; }
+  .service-tabs::-webkit-scrollbar { display: none; }
+  .service-tab {
+    flex: 0 0 auto; border: none; background: var(--card); color: var(--text); font-weight: 700; font-size: 14px;
+    padding: 12px 18px; border-radius: 100px; cursor: pointer; box-shadow: var(--shadow-card);
+    display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  }
+  .service-tab .t-icon { display: flex; align-items: center; }
+  .service-tab.active { background: var(--accent); color: #fff; }
+
+  .service-desc { font-size: 14px; color: #34433f; line-height: 1.55; text-transform: none; letter-spacing: 0; }
+
+  .province-filter { display:flex; align-items:center; gap: 8px; margin-bottom: 16px; }
+  .province-filter .cs-wrap { flex: 1; min-width: 0; }
+  .province-filter .cs-trigger {
+    width: 100%; background: var(--card); font-size: 14px; font-weight: 600; color: var(--text);
+    padding: 11px 14px; border-radius: 14px; box-shadow: var(--shadow-card); cursor: pointer;
+    justify-content: space-between;
+  }
+  .province-filter .cs-trigger-label { max-width: none; flex: 1; text-align: left; }
+  .province-filter .cs-panel { left: 0; right: 0; min-width: 0; max-width: none; width: 100%; }
+
+  .provider-list { display: flex; flex-direction: column; gap: 12px; }
+  .provider-card { display: flex; align-items: center; gap: 16px; margin-bottom: 0; padding: 16px 18px; }
+  .provider-avatar {
+    width: 54px; height: 54px; border-radius: 16px; background: var(--accent-soft); display:flex; align-items:center; justify-content:center;
+    color: var(--accent-dark); flex-shrink: 0;
+  }
+  .provider-body { flex: 1; min-width: 0; }
+  .provider-name { font-size: 15.5px; font-weight: 700; margin-bottom: 3px; color: var(--text); }
+  .provider-meta { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  .provider-rating { font-size: 12.5px; color: var(--orange-dark); font-weight: 700; }
+  .provider-price { font-size: 13.5px; font-weight: 700; color: var(--green-dark); margin-top: 5px; }
+  .provider-eta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .book-btn {
+    border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 13.5px;
+    padding: 11px 18px; border-radius: 12px; cursor: pointer; flex-shrink: 0; white-space: nowrap;
+  }
+  .book-btn.booked { background: var(--green-dark); }
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const SERVICE_TYPES = {{ service_types | tojson }};
+const PROVIDERS = {{ providers | tojson }};
+
+enhanceSelect(document.getElementById("provinceFilter"));
+let currentService = SERVICE_TYPES[0].key;
+let currentProvince = "all";
+
+function renderDesc() {
+  const s = SERVICE_TYPES.find(s => s.key === currentService);
+  document.getElementById("serviceDesc").innerHTML = `<b>${Icon(s.icon, { size: 15 })} ${s.label}:</b> ${s.desc}`;
+}
+
+function renderProviders() {
+  const list = (PROVIDERS[currentService] || []).filter(p => currentProvince === "all" || p.province === currentProvince);
+  const container = document.getElementById("providerList");
+  if (!list.length) {
+    container.innerHTML = `<div class="card service-desc">No listed providers for this service in that province yet — try "All provinces".</div>`;
+    return;
+  }
+  container.innerHTML = list.map(p => `
+    <div class="card provider-card">
+      <div class="provider-avatar">${Icon("users", { size: 22 })}</div>
+      <div class="provider-body">
+        <div class="provider-name">${p.name}</div>
+        <div class="provider-meta">${Icon("pin", { size: 12 })} ${p.province} · ${p.jobs} jobs completed</div>
+        <div class="provider-rating">${Icon("star", { size: 12 })} ${p.rating.toFixed(1)}</div>
+        <div class="provider-price">${p.price_label}</div>
+        <div class="provider-eta">${p.eta}</div>
+      </div>
+      <button class="book-btn" data-name="${p.name}">Book</button>
+    </div>`).join("");
+
+  container.querySelectorAll(".book-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/book-service", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider_name: btn.dataset.name, service_key: currentService }) });
+        const j = await res.json();
+        document.getElementById("modalBody").textContent = `Booking ${j.booking_id} with ${btn.dataset.name}. ${j.note}`;
+        document.getElementById("modalVeil").classList.add("show");
+        btn.innerHTML = `${Icon("check", { size: 13 })} Booked`;
+        btn.classList.add("booked");
+      } catch (e) { console.error("Booking failed:", e); }
+    });
+  });
+}
+
+document.querySelectorAll(".service-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".service-tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    currentService = tab.dataset.service;
+    renderDesc();
+    renderProviders();
+  });
+});
+document.getElementById("provinceFilter").addEventListener("change", (e) => { currentProvince = e.target.value; renderProviders(); });
+document.getElementById("modalClose").addEventListener("click", () => document.getElementById("modalVeil").classList.remove("show"));
+
+renderDesc();
+renderProviders();
+</script>
+{% endblock %}
