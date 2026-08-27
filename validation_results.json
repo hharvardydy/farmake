@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-08-27T14:32:25.939808Z",
+  "generated_at_utc": "2026-08-27T15:16:37.532982Z",
   "n_runs": 2640,
   "n_crops": 11,
   "n_locations": 12,
@@ -14,31 +14,31 @@
     "failures_sample": []
   },
   "action_distribution": {
-    "apply": 2198,
-    "wait": 439,
+    "apply": 1757,
+    "wait": 880,
     "hold": 3
   },
   "aggregate": {
     "wasted_kg_avoided": {
-      "mean": 9.5,
-      "median": 7.1,
+      "mean": 9.76,
+      "median": 7.8,
       "min": 0.0,
-      "max": 57.2,
-      "stdev": 9.01
+      "max": 63.1,
+      "stdev": 8.99
     },
     "money_saved_thb": {
-      "mean": 197.59,
-      "median": 147.0,
+      "mean": 202.99,
+      "median": 162.0,
       "min": 0,
-      "max": 1190,
-      "stdev": 187.39
+      "max": 1311,
+      "stdev": 187.0
     },
     "projected_yield_pct": {
-      "mean": 46.03,
-      "median": 46.5,
-      "min": 29.0,
-      "max": 57.7,
-      "stdev": 5.26
+      "mean": 44.73,
+      "median": 45.9,
+      "min": 27.7,
+      "max": 57.9,
+      "stdev": 7.02
     },
     "pest_overall_score": {
       "mean": 70.12,
@@ -51,68 +51,68 @@
   "per_crop": {
     "banana": {
       "n_runs": 240,
-      "avg_money_saved_thb": 255.2,
-      "avg_projected_yield_pct": 43.9,
+      "avg_money_saved_thb": 272.3,
+      "avg_projected_yield_pct": 44.3,
       "avg_pest_score": 70.1
     },
     "cassava": {
       "n_runs": 240,
-      "avg_money_saved_thb": 141.7,
-      "avg_projected_yield_pct": 42.8,
+      "avg_money_saved_thb": 149.9,
+      "avg_projected_yield_pct": 42.4,
       "avg_pest_score": 70.1
     },
     "coconut": {
       "n_runs": 240,
-      "avg_money_saved_thb": 82.0,
-      "avg_projected_yield_pct": 45.3,
+      "avg_money_saved_thb": 87.2,
+      "avg_projected_yield_pct": 43.7,
       "avg_pest_score": 70.1
     },
     "coffee": {
       "n_runs": 240,
-      "avg_money_saved_thb": 255.4,
-      "avg_projected_yield_pct": 42.6,
+      "avg_money_saved_thb": 263.8,
+      "avg_projected_yield_pct": 31.6,
       "avg_pest_score": 70.1
     },
     "corn": {
       "n_runs": 240,
-      "avg_money_saved_thb": 182.6,
-      "avg_projected_yield_pct": 43.2,
+      "avg_money_saved_thb": 207.5,
+      "avg_projected_yield_pct": 36.0,
       "avg_pest_score": 70.1
     },
     "durian": {
       "n_runs": 240,
-      "avg_money_saved_thb": 206.6,
-      "avg_projected_yield_pct": 48.0,
+      "avg_money_saved_thb": 183.2,
+      "avg_projected_yield_pct": 48.3,
       "avg_pest_score": 70.1
     },
     "longan": {
       "n_runs": 240,
-      "avg_money_saved_thb": 189.5,
-      "avg_projected_yield_pct": 52.2,
+      "avg_money_saved_thb": 184.7,
+      "avg_projected_yield_pct": 52.1,
       "avg_pest_score": 70.1
     },
     "mango": {
       "n_runs": 240,
-      "avg_money_saved_thb": 119.0,
-      "avg_projected_yield_pct": 42.5,
+      "avg_money_saved_thb": 116.2,
+      "avg_projected_yield_pct": 48.5,
       "avg_pest_score": 70.1
     },
     "mangosteen": {
       "n_runs": 240,
-      "avg_money_saved_thb": 172.6,
-      "avg_projected_yield_pct": 52.1,
+      "avg_money_saved_thb": 191.9,
+      "avg_projected_yield_pct": 51.9,
       "avg_pest_score": 70.1
     },
     "rice": {
       "n_runs": 240,
-      "avg_money_saved_thb": 194.1,
-      "avg_projected_yield_pct": 44.6,
+      "avg_money_saved_thb": 210.9,
+      "avg_projected_yield_pct": 44.5,
       "avg_pest_score": 70.1
     },
     "sugarcane": {
       "n_runs": 240,
-      "avg_money_saved_thb": 374.6,
-      "avg_projected_yield_pct": 49.1,
+      "avg_money_saved_thb": 365.4,
+      "avg_projected_yield_pct": 48.8,
       "avg_pest_score": 70.1
     }
   },

@@ -34,9 +34,11 @@
 
   <div class="banner">
     ⓘ This mode is for landowners keeping a plot legally classified "agricultural" (0.01–0.10% land tax) instead
-    of "vacant" (0.30–0.70%, rising to 3% if left unused 3+ years) under Thailand's Land and Building Tax Act.
-    Planting for the agricultural rate is legal — this tool just helps keep the planting genuinely alive and
-    inspection-ready for the least cost/labor, which is exactly what the 2025–2026 enforcement rules now require.
+    of "vacant" (0.30–0.70%, plus a surcharge of +0.3 percentage points for every 3 consecutive years the plot is
+    left unused, capped at +3 points) under Thailand's Land and Building Tax Act. For individual owners the first
+    ฿50M of assessed agricultural value is exempt, which is why the agricultural figure below can come out at ฿0.
+    Keeping land genuinely planted is a legitimate way to qualify for the agricultural rate — this tool helps keep
+    the planting alive and inspection-ready at the least cost and labor.
     Not legal or tax advice — confirm current thresholds with a local LAO or tax advisor.
   </div>
 
@@ -76,11 +78,11 @@
 
   <div class="widget-grid">
     <div class="card widget">
-      <h3><span class="hicon" data-icon="sun" data-size="15"></span> Weather Today</h3>
+      <h3><span class="hicon" data-icon="sun" data-size="15"></span> Latest Weather Reading</h3>
       <div id="weatherToday"></div>
     </div>
     <div class="card widget">
-      <h3><span class="hicon" data-icon="satellite" data-size="15"></span> Satellite NDVI (real MODIS)</h3>
+      <h3><span class="hicon" data-icon="satellite" data-size="15"></span> Satellite NDVI (MODIS)</h3>
       <div id="ndviArea"></div>
     </div>
   </div>
@@ -248,11 +250,15 @@ async function load() {
     <div class="readiness-badge ${r.level}">${r.level.replace('_',' ').toUpperCase()}</div>
     <div class="stat-note">${r.note}</div>`;
 
-  const today = d.weather[0];
+  // nearest-to-today entry: on live NASA POWER data the series is recent
+  // history, so weather[0] is about two weeks old, not today's reading.
+  const nowMs = Date.now();
+  const today = [...d.weather].sort((a, b) =>
+    Math.abs(new Date(a.date + "T00:00:00") - nowMs) - Math.abs(new Date(b.date + "T00:00:00") - nowMs))[0];
   document.getElementById("weatherToday").innerHTML = `
     <div class="weather-today">
       <div class="big-emoji">${weatherEmoji(today.rainfall)}</div>
-      <div><div class="t">${Math.round(today.temp)}°C</div><div class="r">${today.rainfall}mm rain</div></div>
+      <div><div class="t">${Math.round(today.temp)}°C</div><div class="r">${today.rainfall}mm rain</div><div class="r" style="opacity:.7">${today.date}</div></div>
     </div>
     <div class="weather-mini-row">
       ${d.weather.slice(1, 4).map((w, i) => `
@@ -318,9 +324,10 @@ function renderTaxResults(d) {
     <div class="tax-net-banner">
       <div class="tnb-label">Net annual benefit (tax saved + crop revenue − care cost)</div>
       <div class="tnb-value">${fmtTHB(d.net_annual_benefit_thb)} / year</div>
-      <div class="tnb-sub">vs. leaving the plot vacant and unplanted. Tax figures use real published rate bands for
-        this assessed value; crop revenue is an illustrative order-of-magnitude estimate — see Data Sources below
-        for both.</div>
+      <div class="tnb-sub">vs. leaving the plot vacant and unplanted. Tax figures apply published rate bands to this
+        assessed value (confirm current bands with a local LAO or tax advisor); crop revenue is an illustrative
+        order-of-magnitude estimate assuming mature trees. This figure does <b>not</b> subtract one-time planting
+        or irrigation setup — the Managed plan costs those out. See Data Sources below.</div>
     </div>`;
 }
 

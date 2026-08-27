@@ -304,11 +304,16 @@ def build_managed_plan(crop, rai, suggested_trees, schedule, location_label, rev
              f"projected next harvest based on a {cycle_days}-day reference interval for {crop} (illustrative)",
         cost_thb=harvest_cost,
     ))
+    # Book only THIS cycle's share of the annual revenue estimate. Using the
+    # full annual figure here overstated a single cycle's income by 365/cycle_days
+    # (roughly 4x for a 90-day crop) in the dispatch-log totals.
+    cycle_revenue = round(revenue["annual_revenue_thb"] * min(1.0, cycle_days / 365))
     events.append(dict(
         phase="sale", type="crop_sale", date=next_harvest_date,
         provider="SmartFarm Marketplace (demo)",
-        note=f"Projected sale of the harvest at prevailing market price -- see crop-revenue estimate for basis",
-        cost_thb=-revenue["annual_revenue_thb"],  # negative cost = income, so totals below stay one sign convention
+        note=f"Projected sale of this cycle's harvest -- {cycle_days}/365 of the annual crop-revenue "
+             f"estimate; see crop-revenue basis for how the annual figure is derived",
+        cost_thb=-cycle_revenue,  # negative cost = income, so totals below stay one sign convention
     ))
 
     one_time_setup_cost = planting_cost + irrigation_cost
@@ -414,13 +419,30 @@ def simulate_sensor_reading(crop, drift_seed=None):
     )
 
 
+def rain_window(weather, days=3):
+    """
+    The `days` entries closest to today, chosen by actual date.
+
+    This matters because the two weather modes run in OPPOSITE directions:
+    NASA POWER publishes with a few days' lag, so a live series is the last 14
+    days of RECORDED weather (oldest first), while the simulated fallback
+    generates the next 14 days. A fixed slice like weather[:3] therefore meant
+    "the next 3 days" in fallback mode but "about two weeks ago" on live data,
+    which is how a rain warning ended up quoting a date well in the past.
+    Selecting by date keeps the window meaning the same in both modes.
+    """
+    today = datetime.date.today()
+    return sorted(weather, key=lambda w: abs((datetime.date.fromisoformat(w["date"]) - today).days))[:days]
+
+
 def recommend(crop, sensor, weather):
     """Core decision logic: soil gap vs crop target, adjusted by rain risk."""
     ideal = CROP_TARGETS[crop]
     gap = {nutrient: round(ideal[nutrient] - sensor[nutrient], 1) for nutrient in ("N", "P", "K")}
 
-    # find next rain of >=10mm within 3 days -> hold off applying (it washes out / leaches)
-    upcoming_rain = next((w for w in weather[:3] if w["rainfall"] >= 10), None)
+    # heavy rain (>=10mm) within the 3 days nearest today -> hold off applying,
+    # because fertilizer on saturated ground leaches away before uptake
+    upcoming_rain = next((w for w in rain_window(weather, 3) if w["rainfall"] >= 10), None)
 
     lines = []
     action = "apply"
@@ -436,10 +458,18 @@ def recommend(crop, sensor, weather):
         )
         if upcoming_rain:
             action = "wait"
-            lines.append(
-                f"Hold off {upcoming_rain['date']} looks like {upcoming_rain['rainfall']}mm rain — "
-                f"applying now risks the fertilizer washing out before the crop absorbs it. Apply the day after."
-            )
+            rain_day = datetime.date.fromisoformat(upcoming_rain["date"])
+            if rain_day < datetime.date.today():
+                lines.append(
+                    f"Hold off — {upcoming_rain['date']} recorded {upcoming_rain['rainfall']}mm of rain, so the "
+                    f"soil is likely still saturated and fertilizer applied now risks leaching away before the "
+                    f"crop absorbs it. Wait for the ground to drain."
+                )
+            else:
+                lines.append(
+                    f"Hold off — {upcoming_rain['date']} looks like {upcoming_rain['rainfall']}mm rain — "
+                    f"applying now risks the fertilizer washing out before the crop absorbs it. Apply the day after."
+                )
         else:
             lines.append("No heavy rain in the next 3 days — safe window to apply now.")
 
@@ -454,9 +484,16 @@ def recommend(crop, sensor, weather):
 # Typical published days-to-harvest per crop (Thailand agronomic averages —
 # these are reference cycle lengths, not a measurement of any specific field,
 # since there's no real-time planting-date tracking in this prototype).
+# For the annual crops this is planting -> harvest. For the perennial TREE
+# crops (coconut, coffee, mango, durian, mangosteen, longan) a "cycle" is
+# flowering -> ripe fruit, since the tree lives for years and there is no
+# planting date to count from. Every crop the dashboard offers needs an entry
+# here -- a missing key silently fell back to a generic 120 days, which also
+# skewed that crop's projected-yield denominator.
 CROP_CYCLE_DAYS = {
-    "rice": 120, "cassava": 300, "maize": 100, "sugarcane": 365,
-    "durian": 135, "mangosteen": 150, "longan": 150,
+    "rice": 120, "cassava": 300, "corn": 100, "sugarcane": 365,
+    "banana": 300, "durian": 135, "mangosteen": 150, "longan": 150,
+    "coconut": 360, "coffee": 250, "mango": 140,
 }
 
 
@@ -858,9 +895,12 @@ def api_dashboard():
 
     # suitability check via the trained classifier (secondary signal)
     import pandas as pd
+    latest_weather = rain_window(weather, 1)[0]
     feat = pd.DataFrame(
-        [[sensor["N"], sensor["P"], sensor["K"], weather[0]["temp"], weather[0]["humidity"],
-          sensor["ph"], weather[0]["rainfall"]]],
+        # nearest-to-today reading, not weather[0] -- on live NASA POWER data
+        # index 0 is the OLDEST day in the series (see rain_window docstring)
+        [[sensor["N"], sensor["P"], sensor["K"], latest_weather["temp"], latest_weather["humidity"],
+          sensor["ph"], latest_weather["rainfall"]]],
         columns=["N", "P", "K", "temperature", "humidity", "ph", "rainfall"],
     )
     predicted_best_fit = clf.predict(feat)[0]

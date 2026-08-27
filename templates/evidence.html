@@ -51,7 +51,7 @@
     <div style="overflow-x:auto;">
       <table class="evidence-table">
         <thead>
-          <tr><th>Crop</th><th>Runs</th><th>Avg. ฿ saved / cycle</th><th>Avg. projected yield</th><th>Avg. pest risk score</th></tr>
+          <tr><th>Crop</th><th>Runs</th><th>Avg. ฿ saved / cycle</th><th>Avg. projected yield</th><th>Avg. pest risk score<sup>*</sup></th></tr>
         </thead>
         <tbody>
           {% for crop, row in validation.per_crop.items() %}
@@ -65,6 +65,12 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+    <div class="mev-note" style="margin-top:8px;">
+      <sup>*</sup> The pest score is identical across crops by design, not by copy-paste: the pest model takes
+      <b>weather features only</b> (temperature, humidity, rainfall), so for a given set of provinces it returns the
+      same risk regardless of which crop is planted. Crop-specific pest susceptibility is listed as a known
+      limitation below.
     </div>
   </div>
 

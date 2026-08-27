@@ -37,7 +37,7 @@
   <div class="location-status" id="locationStatus"></div>
 
   <div class="card">
-    <h3><span class="hicon" data-icon="wheat" data-size="15"></span> Predicted Yield Growth — Next 14 Days</h3>
+    <h3><span class="hicon" data-icon="wheat" data-size="15"></span> Projected Yield Growth (14-Day Window)</h3>
     <div class="chart-holder"><canvas id="yieldChart"></canvas></div>
   </div>
 
@@ -85,7 +85,7 @@
     </div>
 
     <div class="card widget">
-      <h3><span class="hicon" data-icon="sun" data-size="15"></span> Weather Today</h3>
+      <h3><span class="hicon" data-icon="sun" data-size="15"></span> Latest Weather Reading</h3>
       <div id="weatherToday"></div>
     </div>
 
@@ -100,7 +100,7 @@
     </div>
 
     <div class="card widget">
-      <h3><span class="hicon" data-icon="satellite" data-size="15"></span> Satellite NDVI (real MODIS)</h3>
+      <h3><span class="hicon" data-icon="satellite" data-size="15"></span> Satellite NDVI (MODIS)</h3>
       <div id="ndviArea"></div>
     </div>
 
@@ -132,7 +132,7 @@
   </div>
 
   <div class="card">
-    <h3><span class="hicon" data-icon="sun" data-size="15"></span> 14-Day Weather</h3>
+    <h3><span class="hicon" data-icon="sun" data-size="15"></span> 14-Day Weather Series</h3>
     <div class="weather-scroll" id="weatherScroll"></div>
   </div>
 
@@ -779,9 +779,13 @@ function weatherEmoji(rain) {
 }
 
 function dayLabel(dateStr, idx) {
-  if (idx === 0) return "Today";
-  const d = new Date(dateStr);
-  return d.toLocaleDateString(undefined, { weekday: "short" });
+  // Never hardcode "Today" for index 0: on live NASA POWER data the series is
+  // recent history, so entry 0 is roughly two weeks ago. Label the real date,
+  // and only say "Today" when the date genuinely is today.
+  const d = new Date(dateStr + "T00:00:00");
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (d.getTime() === today.getTime()) return "Today";
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
 /* ---------------- rewards / incentive (tracked locally in this browser) ---------------- */
@@ -1046,7 +1050,7 @@ async function load() {
     <div class="stat-label">Soil Health Score</div>
     <div class="stat-value">${nutrientScore}%</div>
     <div class="stat-delta ${nutrientScore >= 80 ? 'good' : nutrientScore >= 50 ? 'warn' : 'bad'}">NPK + pH vs. target</div>
-    <div class="stat-note">from live soil reading</div>`;
+    <div class="stat-note">from simulated soil reading</div>`;
 
   const action = d.recommendation.action;
   const emoji = Icon(action === "apply" ? "checkCircle" : action === "wait" ? "cloudRain" : "target", { size: 26 });
@@ -1091,11 +1095,15 @@ async function load() {
     </div>`;
   }).join("");
 
-  const today = d.weather[0];
+  // nearest-to-today entry: on live NASA POWER data the series is recent
+  // history, so weather[0] is about two weeks old, not today's reading.
+  const nowMs = Date.now();
+  const today = [...d.weather].sort((a, b) =>
+    Math.abs(new Date(a.date + "T00:00:00") - nowMs) - Math.abs(new Date(b.date + "T00:00:00") - nowMs))[0];
   document.getElementById("weatherToday").innerHTML = `
     <div class="weather-today">
       <div class="big-emoji">${weatherEmoji(today.rainfall)}</div>
-      <div><div class="t">${Math.round(today.temp)}°C</div><div class="r">${today.rainfall}mm rain</div></div>
+      <div><div class="t">${Math.round(today.temp)}°C</div><div class="r">${today.rainfall}mm rain</div><div class="r" style="opacity:.7">${today.date}</div></div>
     </div>
     <div class="weather-mini-row">
       ${d.weather.slice(1, 4).map((w, i) => `

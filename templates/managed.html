@@ -2,7 +2,7 @@
 {% block title %}Smart Farm — Fully Managed Plot{% endblock %}
 
 {% block greeting_title %}Fully Managed Plot{% endblock %}
-{% block greeting_sub %}We handle planting, watering, fertilizing, and harvest — you just get the tax cut and the check{% endblock %}
+{% block greeting_sub %}A costed plan for planting, watering, fertilizing and harvest — projected, not yet booked{% endblock %}
 
 {% block header_extra %}
   <div class="pill-select">
@@ -176,7 +176,7 @@ async function load() {
 
   document.getElementById("taxNote").innerHTML = tc
     ? `As "vacant": ${fmtTHB(tc.vacant_tax_thb)}/yr → as "agricultural": ${fmtTHB(tc.agricultural_tax_thb)}/yr — <b>${tc.tax_savings_pct}% reduction</b> (${fmtTHB(tc.tax_savings_thb)}/yr saved).`
-    : `Enter the plot's assessed land value above to include real tax-band figures in the P&amp;L below.`;
+    : `Enter the plot's assessed land value above to include published tax-band figures in the P&amp;L below.`;
 
   document.getElementById("plnArea").innerHTML = `
     <div class="pln-tiles">
@@ -210,7 +210,7 @@ async function load() {
       <div class="lt-tile"><div class="lt-label">Care + harvest cost</div><div class="lt-value cost">${fmtTHB(careCost)}</div></div>
       <div class="lt-tile"><div class="lt-label">Projected crop sale</div><div class="lt-value income">+${fmtTHB(totalIncome)}</div></div>
       <div class="lt-tile net ${cycleNet < 0 ? 'negative' : ''}"><div class="lt-label">Net this cycle (all ${p.events.length} events above)</div><div class="lt-value">${cycleNet >= 0 ? '+' : '−'}${fmtTHB(Math.abs(cycleNet))}</div></div>
-      <div class="log-totals-note">This totals exactly the ${p.events.length} events listed below, from today's setup through the next projected harvest/sale — it's the literal cash flow of this one cycle. The Financial Summary card above instead shows an <i>annualized</i> figure (extrapolating the care-visit cost to a full year and adding tax savings), which is why the two numbers won't match — they're answering different questions (one cycle's cash flow vs. a steady-state yearly estimate).</div>
+      <div class="log-totals-note">This totals exactly the ${p.events.length} events listed below, from today's setup through the next projected harvest/sale — it's the literal cash flow of this one cycle, with the crop sale pro-rated to this cycle's share of the annual revenue estimate. The Financial Summary card above instead shows an <i>annualized</i> figure (full-year revenue, care cost extrapolated to a year, plus tax savings), which is why the two numbers won't match — they answer different questions (one cycle's cash flow vs. a steady-state yearly estimate).</div>
     </div>`;
 
   document.getElementById("eventLog").innerHTML = p.events.map(e => `

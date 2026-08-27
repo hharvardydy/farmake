@@ -45,7 +45,7 @@ import statistics
 
 from app import (
     CROPS, CROP_TARGETS, THAILAND_LOCATIONS, RAIN_THRESHOLD_MM,
-    simulate_sensor_reading, recommend, adaptive_schedule,
+    simulate_sensor_reading, recommend, adaptive_schedule, rain_window,
     estimate_incentive_savings, simulate_yield_forecast, simulate_pest_risk,
     YIELD_PEST_META,
 )
@@ -64,7 +64,7 @@ def independent_decision_check(rec, sensor, crop, weather):
     """
     ideal = CROP_TARGETS[crop]
     deficient = any((ideal[n] - sensor[n]) > 0 for n in ("N", "P", "K"))
-    rain_soon = any(w["rainfall"] >= 10 for w in weather[:3])
+    rain_soon = any(w["rainfall"] >= 10 for w in rain_window(weather, 3))
     if not deficient:
         expected = "hold"
     elif rain_soon:
