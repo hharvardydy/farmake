@@ -7,6 +7,6 @@ services:
     startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 60
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.9
+        value: 3.13.4
       - key: SMARTFARM_DEBUG
         value: "0"
